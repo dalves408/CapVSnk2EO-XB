@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.cvs2.recomp"
+    android:installLocation="auto">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <queries>           <!-- the save door's one visitor (RecompSaveDoor.java) -->
+        <package android:name="com.recomplauncher.app" />
+    </queries>
+    <queries>           <!-- the apps a problem report can go to (Report.java) -->
+        <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="application/zip" /></intent>
+    </queries>
+
+    <application android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true"
+        android:isGame="true"
+        android:appCategory="game"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        <activity android:name=".GameActivity"
+            android:windowSoftInputMode="adjustNothing"
+            android:exported="true"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="userLandscape"
+            android:preferMinimalPostProcessing="true"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".RestartActivity" android:exported="false" android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- a room's game: a process of its own, in turns, as the last one may still be ending when the next starts -->
+        <service android:name=".GameService" android:exported="false" android:process=":game1" />
+        <service android:name=".GameService2" android:exported="false" android:process=":game2" />
+        <provider android:name=".GameStart" android:authorities="org.cvs2.recomp.start1" android:exported="false" android:process=":game1" />
+        <provider android:name=".GameStart$Two" android:authorities="org.cvs2.recomp.start2" android:exported="false" android:process=":game2" />
+        <provider android:name=".Files" android:authorities="org.cvs2.recomp.files" android:exported="true" android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">        <!-- the music and borders folders, for Android's Files app -->
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <provider android:name=".Report" android:authorities="org.cvs2.recomp.report" android:exported="false" android:grantUriPermissions="true" />
+        <!-- cloud saves in RecompLauncher: it alone (by its signature), and the save folder alone -->
+        <provider android:name="com.recomplauncher.savedoor.RecompSaveDoor" android:authorities="org.cvs2.recomp.recompsaves" android:exported="true">
+            <meta-data android:name="recomplauncher.saves" android:value="{external}/data/SaveData" />
+        </provider>
+    </application>
+</manifest>

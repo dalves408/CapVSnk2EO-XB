@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120e0d">
+<title>CvS2 lobby</title>
+<style>
+:root { --bg:#120e0d; --panel:#1f1917; --panel2:#2e2623; --line:#4a3d36; --text:#efe6da; --dim:#a89a8c; --acc:#e8740c;
+        --good:#3ecf8e; --warn:#f2b84b; --bad:#ff5d6c; --r:10px; }
+* { box-sizing:border-box; }
+html,body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+button,input,select, textarea { font:inherit; color:inherit; }
+button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; min-height:40px; }
+button:hover { border-color:var(--acc); }
+a button { color:var(--text); }
+button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+button.danger { color:var(--bad); }
+button.small { min-height:32px; padding:4px 9px; font-size:13px; }
+input,select, textarea { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-height:40px; width:100%; }
+label { display:block; color:var(--dim); font-size:13px; margin:10px 0 4px; }
+.hidden { display:none !important; }
+#login { max-width:340px; margin:12vh auto; padding:24px; background:var(--panel); border-radius:var(--r); }
+#login h1 { margin:0 0 6px; font-size:20px; }
+#app { display:flex; flex-direction:column; min-height:100vh; }
+header { display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+header h1 { font-size:16px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chip { font-size:12px; color:var(--dim); background:var(--panel2); border-radius:20px; padding:3px 9px; white-space:nowrap; }
+.chip.live { color:var(--good); }
+nav { display:flex; gap:4px; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--line); overflow-x:auto; }
+nav button { border:none; background:none; color:var(--dim); white-space:nowrap; }
+nav button.on { color:var(--text); background:var(--panel2); }
+main { flex:1; padding:14px; max-width:1100px; width:100%; margin:0 auto; }
+.card { background:var(--panel); border-radius:var(--r); padding:14px; margin-bottom:14px; }
+.card h2 { font-size:14px; color:var(--dim); margin:0 0 10px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+.row { display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid var(--line); }
+.row:last-child { border-bottom:none; }
+.row .grow { flex:1; min-width:0; }
+.name { font-weight:600; }
+.sub { color:var(--dim); font-size:13px; }
+.tag { font-size:11px; padding:2px 7px; border-radius:20px; background:var(--panel2); color:var(--dim); margin-left:4px; }
+.tag.p { color:var(--acc); } .tag.w { color:var(--warn); } .tag.m { color:var(--bad); }
+.vs { display:flex; align-items:center; justify-content:center; gap:16px; font-size:20px; font-weight:700; padding:6px 0 12px; flex-wrap:wrap; }
+.vs .x { color:var(--dim); font-size:14px; }
+.btns { display:flex; gap:8px; flex-wrap:wrap; }
+.chat { display:flex; flex-direction:column; gap:2px; max-height:60vh; overflow:auto; }
+.msg { padding:6px 4px; display:flex; gap:8px; align-items:flex-start; border-bottom:1px solid var(--line); }
+.msg .who { font-weight:600; white-space:nowrap; } .msg .srv { color:var(--warn); } .msg .adm { color:#ff5a5a; } .msg.admin .t { color:#ffe0e0; font-weight:600; }
+.msg .t { flex:1; word-break:break-word; }
+.inline { display:flex; gap:8px; margin-top:10px; } .inline input { flex:1; }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+th,td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+th { color:var(--dim); font-weight:600; font-size:12px; }
+.scroll { overflow-x:auto; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+.tile { background:var(--panel); border-radius:var(--r); padding:11px 13px; } .tile b { display:block; font-size:22px; font-weight:600; } .tile span { color:var(--dim); font-size:12px; }
+.ugrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr)); gap:14px; margin-bottom:14px; } .ugrid .card { margin:0; min-width:0; }
+.tall { max-height:380px; overflow:auto; color-scheme:dark; } td.num,th.num { text-align:right; font-variant-numeric:tabular-nums; } th.sort { cursor:pointer; user-select:none; } tr[data-ping] { cursor:pointer; } tr[data-ping]:hover td, th.sort:hover { color:var(--text); background:var(--panel2); }
+.chart svg { display:block; width:100%; height:170px; } .chart text { fill:var(--dim); font-size:11px; } .chart .grid { stroke:var(--line); } .chart .cross { stroke:var(--dim); }
+.key { display:flex; gap:14px; flex-wrap:wrap; color:var(--dim); font-size:12px; margin-bottom:6px; } .key i { display:inline-block; width:12px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+#tip { position:fixed; pointer-events:none; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:5px 9px; font-size:12px; white-space:pre; z-index:40; }
+.rng button.on { background:var(--acc); border-color:var(--acc); color:#fff; } .good { color:var(--good); } .mid { color:var(--warn); } .badc { color:var(--bad); }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:0 16px; }
+.log { font:12px/1.5 ui-monospace,Consolas,monospace; color:var(--dim); white-space:pre-wrap; max-height:65vh; overflow:auto; }
+#sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:flex-end; justify-content:center; z-index:20; }
+#sheet .box { background:var(--panel); width:100%; max-width:480px; border-radius:16px 16px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
+#sheet .box h3 { margin:0 0 4px; } #sheet .box .btns button { flex:1 1 45%; }
+#toast { position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:var(--panel2); border:1px solid var(--line); padding:10px 16px; border-radius:20px; z-index:30; }
+.bar { height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--acc); }
+@media (max-width:700px) {
+  nav { position:fixed; bottom:0; left:0; right:0; border-top:1px solid var(--line); border-bottom:none; padding:6px 6px calc(6px + env(safe-area-inset-bottom)); z-index:10; }
+  nav button { flex:1 0 auto; font-size:13px; padding:8px 6px; }
+  main { padding:10px 10px 90px; }
+  .hide-m { display:none; }
+}
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+  <h1>CvS2 lobby</h1>
+  <div class="sub">Sign in to moderate the room.</div>
+  <form id="loginForm">
+    <label>Name</label><input id="lname" autocomplete="username" autocapitalize="none" required>
+    <label>Password</label><input id="lpw" type="password" autocomplete="current-password" required>
+    <p id="lerr" class="sub" style="color:var(--bad)"></p>
+    <button class="primary" style="width:100%">Sign in</button>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header><h1 id="roomName">Room</h1><span id="liveChip" class="chip">connecting</span><span id="updChip" class="chip hidden" style="color:var(--warn);cursor:pointer"></span><span id="countChip" class="chip"></span>
+    <button class="small" id="meBtn"></button></header>
+  <nav id="tabs"></nav>
+  <main id="main"></main>
+</div>
+<div id="sheet" class="hidden"><div class="box" id="sheetBox"></div></div>
+<div id="toast" class="hidden"></div>
+<div id="tip" class="hidden"></div>
+
+<script>
+'use strict';
+const CHARS = ["Ryu", "Ken", "Chun-Li", "Guile", "Zangief", "Dhalsim", "E. Honda", "Blanka", "Vega", "Sagat", "M. Bison", "Sakura", "Cammy", "Akuma", "Morrigan", "Evil Ryu", "Kyo", "Iori", "Terry", "Ryo", "Mai", "Kim", "Geese", "Yamazaki", "Raiden", "Rugal", "Vice", "Benimaru", "Yuri", "King", "Nakoruru", "Orochi Iori", "Balrog", "Dan", "Joe", "Eagle", "Maki", "Kyosuke", "Athena", "Chang", "Todo", "Rock", "Hibiki", "Haohmaru", "Yun", "Shin Akuma", "God Rugal", "Rolento"];
+const GROOVES = 'CAPSNK';
+const charName = id => CHARS[id] || ('char ' + id.toString(16));
+const team = s => s ? s.split(',').map(h => charName(parseInt(h, 16))).join(', ') : '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let words = null;        // the chat's word list, fetched when the settings are opened
+let lastKey = '', lastDraw = 0, statPick = null, formDirty = false;
+let S = null, tab = 'room', es = null, histView = null, histData = null, chatStick = true;
+
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.add('hidden'), 2600); }
+async function post(path, data) {
+  const r = await fetch(path, { method:'POST', headers:{ 'X-CVS2':'1', 'Content-Type':'application/x-www-form-urlencoded' },
+                                body:new URLSearchParams(data), credentials:'same-origin' });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== '/api/login') { showLogin(); throw new Error('signed out'); }
+  if (!r.ok) throw new Error(j.error || ('error ' + r.status));
+  return j;
+}
+async function act(data, done) { try { await post('/api/action', data); if (done) toast(done); } catch (e) { toast(e.message); } }
+const isOp = () => S && S.me.role === 'operator';
+const canStats = () => S && S.me.stats;
+const person = n => S.people.find(p => p.num === n);
+const ago = t => { const s = Math.max(0, Date.now()/1000 - t); return s < 60 ? 'now' : s < 3600 ? Math.floor(s/60) + ' min ago' : s < 86400 ? Math.floor(s/3600) + ' h ago' : Math.floor(s/86400) + ' d ago'; };
+const dur = s => s >= 3600 ? Math.floor(s/3600) + ' h ' + Math.floor(s%3600/60) + ' min' : s >= 60 ? Math.floor(s/60) + ' min ' + (s%60) + ' s' : s + ' s';
+const when = t => new Date(t * 1000).toLocaleString();
+
+function showLogin() { if (es) { es.close(); es = null; } $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
+$('loginForm').onsubmit = async ev => {
+  ev.preventDefault(); $('lerr').textContent = '';
+  try { await post('/api/login', { name:$('lname').value, password:$('lpw').value }); $('lpw').value = ''; start(); }
+  catch (e) { $('lerr').textContent = e.message; }
+};
+
+async function start() {
+  const r = await fetch('/api/state', { credentials:'same-origin' });
+  if (r.status === 401) { showLogin(); return; }
+  S = await r.json();
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  render();
+  es = new EventSource('/api/events');
+  es.onmessage = ev => {
+    S = JSON.parse(ev.data); $('liveChip').textContent = 'live'; $('liveChip').classList.add('live');
+    // Redraw when something real changed; the counters (time here, match time, load) only every 5 s, so buttons
+    // are not replaced under a finger.
+    const key = JSON.stringify(S, (k, v) => (k === 'secs' || k === 'load' || k === 'last' || k === 'when' || k === 'frames' || k === 'waited' || k.startsWith('ping_')) ? undefined : v);
+    if (key !== lastKey || held || Date.now() - lastDraw > 5000) { lastKey = key; render(true); }
+  };
+  es.addEventListener('signedout', () => { toast('Signed out'); showLogin(); });
+  es.onerror = () => { $('liveChip').textContent = 'reconnecting'; $('liveChip').classList.remove('live'); };
+}
+
+function tabs() {
+  const t = [['room','Room'],['line','Line'],['chat','Chat'],['stats','Stats'],['usage','Usage'],['bans','Bans']];
+  if (isOp() || canStats()) t.push(['history','History']);
+  t.push(['log','Log']);
+  if (isOp()) t.push(['bots','Bots'], ['team','Team'], ['settings','Settings']);
+  return t;
+}
+
+// A menu, a field or a button on the page being used right now: a redraw would close the menu or take the button away.
+// The next update (they come every second or so) draws what was missed.
+let pressed = 0, held = false;
+const inUse = () => {
+  const e = document.activeElement;
+  return Date.now() < pressed || !!e && $('main').contains(e) && e.id !== 'sayText' &&
+    (e.tagName === 'SELECT' || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(checkbox|radio|file|button)$/.test(e.type)));
+};
+$('main').addEventListener('pointerdown', () => { pressed = Date.now() + 5000; });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { pressed = Math.min(pressed, Date.now() + 300); });
+$('main').addEventListener('change', e => { if (e.target.tagName === 'SELECT') { e.target.blur(); pressed = 0; } }, true);     // chosen: updates go on
+
+function render(live) {                  // live: an update from the server, not something done on the page
+  if (!S) return;
+  lastDraw = Date.now();
+  $('roomName').textContent = S.room.name;
+  $('countChip').textContent = S.people.length + '/' + S.room.max_players + (S.room.paused ? ' · paused' : '');
+  $('meBtn').textContent = S.me.name;
+  $('meBtn').onclick = () => sheet(`<h3>${esc(S.me.name)}</h3><div class="sub">${esc(S.me.role)}${S.me.stats && S.me.role !== 'operator' ? ', can change stats and history' : ''}</div>
+    <label>New password</label><input id="npw" type="password" autocomplete="new-password">
+    <div class="btns" style="margin-top:12px"><button id="pwGo">Change password</button><button class="danger" id="outGo">Sign out</button></div>`, () => {
+      $('pwGo').onclick = () => { act({ a:'acct_pw', name:S.me.name, password:$('npw').value }, 'Password changed'); closeSheet(); };
+      $('outGo').onclick = async () => { closeSheet(); try { await post('/api/logout', {}); } catch (e) {} showLogin(); };
+    });
+  $('updChip').classList.toggle('hidden', !(S.update && S.update.newer)); if (S.update) $('updChip').textContent = 'update ' + S.update.latest;
+  $('updChip').onclick = () => { tab = 'settings'; formDirty = false; render(); };
+  const tl = tabs();
+  if (!tl.find(x => x[0] === tab)) tab = 'room';
+  $('tabs').innerHTML = tl.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-t="${k}">${n}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.t; histView = null; histData = null; statPick = null; formDirty = false; render(); });
+  const m = $('main');
+  held = !!live && inUse();
+  if (formDirty || held) return;         // unsaved edits on this tab, or a menu open on it: leave it as it is
+  const keepScroll = tab === 'chat' && m.querySelector('.chat');
+  if (keepScroll) { const c = m.querySelector('.chat'); chatStick = c.scrollTop + c.clientHeight >= c.scrollHeight - 30; }
+  const active = document.activeElement && document.activeElement.id;
+  const typed = active && $(active) && $(active).value;
+  ({ room:roomTab, line:lineTab, chat:chatTab, stats:statsTab, usage:usageTab, bans:bansTab, history:historyTab, log:logTab, team:teamTab, bots:botsTab, settings:settingsTab })[tab](m);
+  if (active && $(active) && typed !== undefined && $(active).tagName === 'INPUT') { $(active).value = typed; $(active).focus(); }
+  if (tab === 'chat') { const c = m.querySelector('.chat'); if (c && chatStick) c.scrollTop = c.scrollHeight; }
+}
+
+function personRow(p, extra) {
+  const tags = (p.playing ? '<span class="tag p">playing</span>' : '') + (p.waiting ? '<span class="tag w">winner</span>' : '') +
+    (p.line ? `<span class="tag">line #${p.line}</span>` : '') + (p.muted ? '<span class="tag m">muted</span>' : '') + (p.away ? '<span class="tag">restarting</span>' : '') +
+    (p.bot ? '<span class="tag">bot</span>' : '') + (p.slow_pc ? '<span class="tag m">slow PC</span>' : '') + (p.weak ? '<span class="tag m">weak connection</span>' : '');
+  return `<div class="row"><div class="grow"><span class="name">${esc(p.name)}</span>${tags}
+    <div class="sub">#${p.num} · <span title="average ${p.ping_avg} ms, highest ${p.ping_max} ms, ${(p.ping_lost / 10).toFixed(1)}% lost">${p.ping} ms</span> · streak ${p.streak} · here ${dur(p.secs)}<span class="hide-m"> · ${esc(p.ip)}</span></div></div>
+    ${extra || `<button class="small" data-p="${p.num}">Actions</button>`}</div>`;
+}
+function bindPeople(m) { m.querySelectorAll('[data-p]').forEach(b => b.onclick = () => personSheet(+b.dataset.p)); }
+
+function personSheet(num) {
+  const p = person(num); if (!p) return;
+  const maxBan = isOp() ? 0 : S.room.mod_ban_mins;
+  const opts = [[10,'10 minutes'],[60,'1 hour'],[360,'6 hours'],[1440,'1 day'],[10080,'1 week']].filter(o => !maxBan || o[0] <= maxBan);
+  if (isOp()) opts.push([0, 'For good']);
+  sheet(`<h3>${esc(p.name)}</h3><div class="sub">#${p.num} · ${esc(p.ip)} · install ${esc(p.install.slice(0,12))}…</div>
+    <div class="sub">Game ${p.ver ? esc(p.ver) + (p.sys ? ' on ' + esc(p.sys) : '') : '1.1.2 or older'}</div>
+    <label>Reason (shown to them)</label><input id="why" maxlength="120">
+    <div class="btns" style="margin-top:12px">
+      <button id="aKick">Kick</button>
+      <button id="aMute">${p.muted ? 'Unmute' : 'Mute'}</button>
+      ${p.line ? `<button id="aFront">Move to front</button><button id="aOut">Take out of line</button>` : (!p.playing && !p.waiting ? `<button id="aIn">Put in line</button>` : '')}
+    </div>
+    <label>Ban for</label><select id="banFor">${opts.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>
+    <div class="btns" style="margin-top:12px"><button class="danger" id="aBan">Ban</button><button id="aClose">Close</button></div>`, () => {
+      const why = () => $('why').value;
+      $('aKick').onclick = () => { if (confirm(`Kick ${p.name}?`)) { act({ a:'kick', num, reason:why() }, 'Kicked'); closeSheet(); } };
+      $('aMute').onclick = () => { act({ a:p.muted ? 'unmute' : 'mute', num }, p.muted ? 'Unmuted' : 'Muted'); closeSheet(); };
+      if ($('aFront')) $('aFront').onclick = () => { act({ a:'move', num, pos:1 }); closeSheet(); };
+      if ($('aOut')) $('aOut').onclick = () => { act({ a:'out', num }); closeSheet(); };
+      if ($('aIn')) $('aIn').onclick = () => { act({ a:'move', num, pos:S.line.length + 1 }); closeSheet(); };
+      $('aBan').onclick = () => { const sel = $('banFor'); if (confirm(`Ban ${p.name} (${sel.options[sel.selectedIndex].text})?`)) { act({ a:'ban', num, minutes:sel.value, reason:why() }, 'Banned'); closeSheet(); } };
+      $('aClose').onclick = closeSheet;
+    });
+}
+function sheet(html, bind) { $('sheetBox').innerHTML = html; $('sheet').classList.remove('hidden'); bind && bind(); }
+function closeSheet() { $('sheet').classList.add('hidden'); }
+$('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+$('main').addEventListener('input', e => { if (e.target.closest('#addMod') || e.target.dataset.k || e.target.id === 'wdText' || e.target.closest('#bChars')) formDirty = true; });
+
+const PAD = ['', 'chat open: no buttons', 'another window is in front: buttons do nothing in the game'];
+function matchNet(mt) {             // how the match's connection is, as the two games say (after 1.1.2)
+  const q = mt.q || [];
+  if (!q.some(x => x.n)) return q.some(x => x.pad) ? q.map((x, k) => x.pad ? `<div class="sub" style="text-align:center">${esc(k ? mt.p2 : mt.p1)}: ${PAD[x.pad]}</div>` : '').join('') : '';
+  const row = (x, n) => `<tr><td>${esc(n)}${x.pad ? `<div class="sub" style="white-space:normal">${PAD[x.pad]}</div>` : ''}</td>` + (x.n ? `<td class="num ${pcls(x.ping)}">${x.ping} ms</td><td class="num">${(x.loss / 10).toFixed(1)}%</td><td class="num">${(x.delay / 10).toFixed(0)}</td><td class="num">${x.rb}</td><td class="num">${x.held}%</td><td class="num">${(x.fps / 10).toFixed(0)}</td><td class="num">${x.slow}%</td>` : '<td colspan="7" class="sub">nothing yet</td>') + '</tr>';
+  return `<div class="scroll" style="margin-top:8px"><table><tr><th>Player</th><th class="num">Ping</th><th class="num">Lost</th><th class="num">Delay</th><th class="num" title="rollbacks a minute">Rollbacks</th><th class="num" title="of the time, for the other game">Waiting</th><th class="num">FPS</th><th class="num" title="of its frames">PC late</th></tr>${row(q[0], mt.p1)}${row(q[1], mt.p2)}</table></div>${mt.cause ? `<div class="sub" style="text-align:center;margin-top:4px">${esc(mt.cause)}</div>` : ''}`;
+}
+function roomTab(m) {
+  const mt = S.match;
+  const now = mt ? `<div class="vs"><span>${esc(mt.p1)}</span><span class="x">vs</span><span>${esc(mt.p2)}</span></div>
+     <div class="sub" style="text-align:center">Match ${mt.id} · ${mt.state} · ${dur(mt.secs)}${mt.ping ? ' · ' + mt.ping + ' ms between them' : ''} · ${mt.frames} frames to spectators</div>${mt.why ? `<div class="sub" style="text-align:center">Not connected yet: ${esc(mt.why)}</div>` : ''}${matchNet(mt)}
+     <div class="btns" style="justify-content:center;margin-top:10px"><button class="danger small" id="voidBtn">Void match</button></div>`
+    : `<div class="sub">No match right now${S.room.paused ? ' (the line is paused)' : S.line.length ? '' : ' — nobody in line'}.</div>`;
+  const champ = S.people.find(p => p.waiting);
+  m.innerHTML = `<div class="card"><h2>Now playing</h2>${now}${champ && !mt ? `<div class="sub" style="margin-top:8px">${esc(champ.name)} is waiting as the winner.</div>` : ''}</div>
+    <div class="card"><h2>People (${S.people.length} of ${S.room.max_players})</h2>${S.people.map(p => personRow(p)).join('') || '<div class="sub">Nobody here.</div>'}</div>
+    <div class="card"><h2>Server</h2><div class="grid2"><div class="sub">CPU ${S.load.cpu.toFixed(1)}%</div><div class="sub">Sending ${S.load.out_kbs.toFixed(1)} KB/s</div>
+     <div class="sub">${S.load.spectators} spectating</div><div class="sub">History: ${esc(S.room.history)}</div></div></div>`;
+  if ($('voidBtn')) $('voidBtn').onclick = () => { if (confirm('Void this match? It will not count.')) act({ a:'void' }, 'Match voided'); };
+  bindPeople(m);
+}
+
+function lineTab(m) {
+  const rows = S.line.map((n, i) => { const p = person(n); if (!p) return '';
+    return personRow(p, `<div class="btns"><button class="small" data-up="${n}" ${i ? '' : 'disabled'}>▲</button><button class="small" data-dn="${n}" ${i < S.line.length - 1 ? '' : 'disabled'}>▼</button>
+      <button class="small" data-fr="${n}" ${i ? '' : 'disabled'}>Front</button><button class="small danger" data-out="${n}">Out</button></div>`); }).join('');
+  m.innerHTML = `<div class="card"><h2>The line</h2><div class="btns" style="margin-bottom:8px">${S.room.paused ? '<button class="primary" id="resume">Resume the line</button>' : '<button id="pause">Pause the line</button>'}</div>
+    ${rows || '<div class="sub">Nobody is in line.</div>'}</div>`;
+  if ($('pause')) $('pause').onclick = () => act({ a:'pause' }, 'Paused: no new match starts');
+  if ($('resume')) $('resume').onclick = () => act({ a:'resume' }, 'Resumed');
+  m.querySelectorAll('[data-up]').forEach(b => b.onclick = () => act({ a:'move', num:b.dataset.up, pos:S.line.indexOf(+b.dataset.up) }));
+  m.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => act({ a:'move', num:b.dataset.dn, pos:S.line.indexOf(+b.dataset.dn) + 2 }));
+  m.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => act({ a:'move', num:b.dataset.fr, pos:1 }));
+  m.querySelectorAll('[data-out]').forEach(b => b.onclick = () => act({ a:'out', num:b.dataset.out }));
+}
+
+function chatTab(m) {
+  m.innerHTML = `<div class="card"><h2>Chat</h2><div class="chat">${S.chat.map(c => `<div class="msg${c.admin ? ' admin' : ''}"><span class="who ${c.admin ? 'adm' : c.from ? '' : 'srv'}">${esc(c.name)}</span>
+      <span class="t">${esc(c.text)}</span>${c.from ? `<button class="small danger" data-del="${c.id}" title="Remove">✕</button>` : ''}</div>`).join('') || '<div class="sub">No messages yet.</div>'}</div>
+    <form class="inline" id="sayForm"><input id="sayText" maxlength="300" placeholder="Post as Admin" autocomplete="off"><button class="primary">Send</button></form></div>`;
+  m.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm('Remove this message for everyone?')) act({ a:'delmsg', id:b.dataset.del }); });
+  $('sayForm').onsubmit = e => { e.preventDefault(); const t = $('sayText').value.trim(); if (t) { act({ a:'say', text:t }); $('sayText').value = ''; chatStick = true; } };
+}
+
+function bansTab(m) {
+  m.innerHTML = `<div class="card"><h2>Bans</h2>${S.bans.map(b => `<div class="row"><div class="grow"><span class="name">${esc(b.name || b.install.slice(0, 12))}</span>
+      <div class="sub">${b.until ? 'until ' + when(b.until) : 'for good'}${b.reason ? ' · ' + esc(b.reason) : ''}${b.by ? ' · by ' + esc(b.by) : ''} · ${esc(b.ip)}</div></div>
+      ${isOp() ? `<button class="small" data-unban="${esc(b.install)}">Unban</button>` : ''}</div>`).join('') || '<div class="sub">No bans.</div>'}</div>`;
+  m.querySelectorAll('[data-unban]').forEach(b => b.onclick = () => { if (confirm('Unban?')) act({ a:'unban', key:b.dataset.unban }, 'Unbanned'); });
+}
+
+async function loadHist(name) {
+  const r = await fetch('/api/history/' + encodeURIComponent(name), { credentials:'same-origin' });
+  if (!r.ok) { toast('Could not load the history'); return null; }
+  return r.json();
+}
+
+function statsTab(m) {
+  const names = S.histories.map(h => h.name);
+  const sel = histView || S.room.history;
+  m.innerHTML = `<div class="card"><h2>Leaderboard</h2><select id="hsel">${names.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    <div id="lb" class="scroll" style="margin-top:10px"><div class="sub">Loading…</div></div></div><div id="pdetail"></div>`;
+  $('hsel').onchange = () => { histView = $('hsel').value; histData = null; statPick = null; render(); };
+  const show = d => {
+    if (!d) return;
+    $('lb').innerHTML = d.players.length ? `<table><tr><th>#</th><th>Player</th><th>Rating</th><th>W</th><th>L</th><th>Win %</th><th class="hide-m">Best streak</th><th class="hide-m">Main</th></tr>
+      ${d.players.map((p, i) => { const main = p.chars.slice().sort((a, b) => b[1] - a[1])[0];
+        return `<tr data-id="${esc(p.id)}" style="cursor:pointer"><td>${p.provisional ? '–' : i + 1}</td><td>${esc(p.name)}</td><td>${p.rating}${p.provisional ? '?' : ''}</td><td>${p.wins}</td><td>${p.losses}</td>
+        <td>${p.matches ? Math.round(100 * p.wins / p.matches) : 0}%</td><td class="hide-m">${p.best}</td><td class="hide-m">${main ? esc(charName(main[0])) : ''}</td></tr>`; }).join('')}</table>
+      <div class="sub" style="margin-top:6px">${d.matches} matches. A rating with ? is provisional (fewer than 10 matches). Tap a player for their record.</div>` : '<div class="sub">No matches yet.</div>';
+    $('lb').querySelectorAll('[data-id]').forEach(tr => tr.onclick = () => { statPick = tr.dataset.id; playerDetail(d, statPick, true); });
+    if (statPick) playerDetail(d, statPick, false);
+  };
+  if (histData && histData.name === sel) show(histData); else loadHist(sel).then(d => { histData = d; show(d); });
+}
+function playerDetail(d, id, scroll) {
+  const p = d.players.find(x => x.id === id); if (!p) return;
+  const pc = (w, n) => n ? Math.round(100 * w / n) + '%' : '–';
+  $('pdetail').innerHTML = `<div class="card"><h2>${esc(p.name)}</h2>
+    <div class="grid2"><div>Rating <b>${p.rating}</b>${p.provisional ? ' (provisional)' : ''}</div><div>${p.wins} wins, ${p.losses} losses (${pc(p.wins, p.matches)})</div>
+     <div>Streak ${p.streak}, best ${p.best}</div><div>Damage dealt ${p.dmg}, taken ${p.dmg_taken}</div><div>Perfect wins ${p.perfects}</div>
+     <div>Grooves: ${p.grooves.map((g, i) => g[0] ? GROOVES[i] + ' ' + g[0] + ' (' + pc(g[1], g[0]) + ')' : '').filter(x => x).join(' · ') || '–'}</div><div>Supers ${p.supers} · throws ${p.throws} · longest combo ${p.combo}</div></div>
+    <h2 style="margin-top:14px">Characters</h2><div class="scroll"><table><tr><th>Character</th><th>Matches</th><th>Win %</th></tr>${p.chars.slice().sort((a, b) => b[1] - a[1]).map(c => `<tr><td>${esc(charName(c[0]))}</td><td>${c[1]}</td><td>${pc(c[2], c[1])}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">No character data yet</td></tr>'}</table></div>
+    <h2 style="margin-top:14px">Teams</h2><div class="scroll"><table><tr><th>Team</th><th>Matches</th><th>Win %</th></tr>${p.teams.slice().sort((a, b) => b[1] - a[1]).map(t => `<tr><td>${esc(team(t[0]))}</td><td>${t[1]}</td><td>${pc(t[2], t[1])}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">No team data yet</td></tr>'}</table></div>
+    <h2 style="margin-top:14px">Head to head</h2><div class="scroll"><table><tr><th>Against</th><th>W</th><th>L</th></tr>${p.h2h.map(h => `<tr><td>${esc(h[1])}</td><td>${h[2]}</td><td>${h[3]}</td></tr>`).join('')}</table></div>
+    ${canStats() ? `<div class="btns" style="margin-top:12px"><button class="small" id="mergeBtn">Merge another record into this one…</button></div>` : ''}</div>`;
+  if ($('mergeBtn')) $('mergeBtn').onclick = () => {
+    const others = d.players.filter(x => x.id !== id);
+    sheet(`<h3>Merge into ${esc(p.name)}</h3><div class="sub">For a player who reinstalled the game: the other record's matches count for ${esc(p.name)} in every history.</div>
+      <label>Record to merge</label><select id="mfrom">${others.map(o => `<option value="${esc(o.id)}">${esc(o.name)} (${o.matches} matches, ${esc(o.id.slice(0, 10))}…)</option>`).join('')}</select>
+      <div class="btns" style="margin-top:12px"><button class="primary" id="mGo">Merge</button><button id="mNo">Cancel</button></div>`, () => {
+        $('mGo').onclick = () => { if (confirm('Merge these records?')) { act({ a:'hist_merge', name:S.room.history, from:$('mfrom').value, to:id }, 'Merged'); histData = null; closeSheet(); setTimeout(render, 300); } };
+        $('mNo').onclick = closeSheet; });
+  };
+  if (scroll) $('pdetail').scrollIntoView({ behavior:'smooth' });
+}
+
+// ---- how the server is used (/api/usage: lobby_usage.c keeps it): the server's own numbers by step, and every visit and match, added up here
+const RANGES = [[1,'1 hour'],[24,'24 hours'],[168,'7 days'],[720,'30 days'],[2160,'90 days'],[0,'All']];
+const COL = ['#e8740c','#3f9ae0','#2fae6a'];
+let uHours = 24, U = null, uAt = 0, uSort = ['last', -1], uPing = null, uBusy = false;
+const pcls = ms => ms < 0 ? '' : ms <= 80 ? 'good' : ms <= 150 ? 'mid' : 'badc';
+const msText = ms => ms >= 0 ? ms + ' ms' : '–';
+const mb = kb => kb >= 1048576 ? (kb / 1048576).toFixed(2) + ' GB' : kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.round(kb) + ' KB';
+const nf = v => v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1).replace(/\.0$/, '') : v.toFixed(2).replace(/\.?0+$/, '');
+const tShort = (t, step) => { const d = new Date(t * 1000); return step >= 3600 ? d.toLocaleDateString(undefined, { month:'short', day:'numeric' }) : d.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' }); };
+const tLong = t => new Date(t * 1000).toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+function tip(ev, text) { const e = $('tip'); if (!text) { e.classList.add('hidden'); return; } e.textContent = text; e.classList.remove('hidden');
+  e.style.left = Math.min(ev.clientX + 14, innerWidth - e.offsetWidth - 6) + 'px'; e.style.top = Math.max(4, ev.clientY - e.offsetHeight - 10) + 'px'; }
+function nice(v) { if (!(v > 0)) return 1; const e = Math.pow(10, Math.floor(Math.log10(v))); for (const k of [1, 2, 2.5, 5, 10]) if (v <= k * e) return k * e; return 10 * e; }
+
+/* A chart: x: {from, step, n}; series: [{name, v: [a value or null per step]}]; bars for one series that counts things. */
+function chart(el, x, series, unit, bars) {
+  if (!el) return;
+  const W = Math.max(280, el.clientWidth || 420), H = 170, L = 38, R = 8, T = 8, B = 20, w = W - L - R, h = H - T - B;
+  let hi = nice(Math.max(0, ...series.flatMap(s => s.v.filter(v => v !== null)))); if (bars && hi < 2) hi = 2;
+  const X = i => L + (x.n < 2 ? w / 2 : w * i / (x.n - 1)), Y = v => T + h - h * v / hi;
+  let g = '';
+  for (const f of [0, .5, 1]) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(hi * f)}" y2="${Y(hi * f)}"/><text x="${L - 5}" y="${Y(hi * f) + 4}" text-anchor="end">${nf(hi * f)}</text>`;
+  const every = Math.max(1, Math.ceil(x.n / Math.max(2, Math.floor(w / 95))));
+  const bw = w / x.n;
+  for (let i = 0; i < x.n; i += every) { const cx = bars ? L + bw * (i + .5) : X(i); if (cx < W - R - 22) g += `<text x="${cx}" y="${H - 5}" text-anchor="${i || bars ? 'middle' : 'start'}">${esc(x.label ? x.label(i, true) : tShort(x.from + i * x.step, x.step))}</text>`; }
+  if (bars) series[0].v.forEach((v, i) => { if (!v) return; const bx = L + bw * i + 1, b2 = Math.max(1, Math.min(24, bw - 2)), x0 = bx + (bw - 2 - b2) / 2, y = Y(v), q = Math.min(4, b2 / 2, T + h - y);
+    g += `<path fill="${COL[0]}" d="M${x0},${T + h}V${y + q}Q${x0},${y} ${x0 + q},${y}H${x0 + b2 - q}Q${x0 + b2},${y} ${x0 + b2},${y + q}V${T + h}Z"/>`; });
+  else series.forEach((s, k) => {
+    let d = '', on = false;
+    s.v.forEach((v, i) => { if (v === null) { on = false; return; }
+      const lone = !on && (i + 1 >= s.v.length || s.v[i + 1] === null);
+      if (lone) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="2.5" fill="${COL[k]}"/>`; else d += (on ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1); on = true; });
+    g += `<path fill="none" stroke="${COL[k]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="${d}"/>`; });
+  el.innerHTML = (series.length > 1 ? `<div class="key">${series.map((s, k) => `<span><i style="background:${COL[k]}"></i>${esc(s.name)}</span>`).join('')}</div>` : '') +
+    `<svg viewBox="0 0 ${W} ${H}" role="img">${g}<line class="cross" x1="0" x2="0" y1="${T}" y2="${T + h}" visibility="hidden"/></svg>`;
+  const svg = el.querySelector('svg'), cross = el.querySelector('.cross');
+  svg.onpointermove = ev => { const b = svg.getBoundingClientRect(), px = (ev.clientX - b.left) * W / b.width;
+    const i = Math.max(0, Math.min(x.n - 1, bars ? Math.floor((px - L) / bw) : Math.round((px - L) / w * (x.n - 1))));
+    const cx = bars ? L + bw * (i + .5) : X(i); cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+    tip(ev, (x.label ? x.label(i) : tLong(x.from + i * x.step)) + '\n' + series.map(s => (series.length > 1 ? s.name + ': ' : '') + (s.v[i] === null ? 'nothing measured' : nf(s.v[i]) + ' ' + unit)).join('\n')); };
+  svg.onpointerleave = () => { tip(); cross.setAttribute('visibility', 'hidden'); };
+}
+
+function usageAdd(d) {              // the events added up: each person, each match, each visit
+  const P = {}, M = [], V = [], open = {};
+  const who = i => P[i] || (P[i] = { i, id:d.who[i][0], name:d.who[i][1], ping:d.who[i][2], pmax:d.who[i][3], lost:d.who[i][4], visits:0, secs:0, matches:0, wins:0, wait:0, waits:0, gave:0, first:Infinity, last:0 });
+  const seen = (p, t) => { p.first = Math.min(p.first, t); p.last = Math.max(p.last, t); };
+  let end = 0;
+  for (const e of d.events) {
+    const [c, t, a, b] = e;
+    if (c === 'S') { for (const i in open) { const p = who(i); p.secs += Math.max(0, end - open[i]); seen(p, end); delete open[i]; } continue; }
+    if (c === 'J') { const p = who(a); p.visits++; seen(p, t); open[a] = t; V.push({ t, name:p.name, what:'joined' }); end = t; }
+    if (c === 'L') { const p = who(a); if (open[a] === undefined) p.visits++; delete open[a]; p.secs += e[4]; seen(p, t); seen(p, t - e[4]);
+      if (e[9] > 0 && !e[5]) p.gave++;
+      V.push({ t, name:p.name, what:'left', secs:e[4], matches:e[5], gave:e[9] > 0 && !e[5] ? e[9] : 0, ping:e[7] }); end = t; }
+    if (c === 'M') { const m = { t, p:[who(a), who(b)], secs:e[4], win:e[5], ping:e[6], relay:e[7], watch:e[8], wait:[e[9], e[10]], sp:[e[11], e[12]], result:e[13], why:e[14] || '', link:e[15], cause:e[16] || '', q:[e[17] || [], e[18] || []] };
+      M.push(m); end = t + e[4];
+      m.p.forEach((p, k) => { seen(p, end); if (/^void/.test(m.result)) return; p.matches++; if (m.win === k + 1) p.wins++; p.wait += m.wait[k]; p.waits++; }); }
+  }
+  for (const i in d.who) who(i);
+  for (const x of S.people) { const p = Object.values(P).find(p => p.id === x.install); if (!p) continue; p.on = x; p.last = d.now; if (open[p.i] !== undefined || !p.visits) { p.secs += x.secs; if (!p.visits) p.visits = 1; } if (p.first === Infinity) p.first = d.now - x.secs; }
+  return { P:Object.values(P).filter(p => p.last), M, V };
+}
+async function loadUsage() {
+  if (uBusy) return; uBusy = true; uAt = Date.now();
+  const h = uHours;
+  try {
+    const r = await fetch('/api/usage?h=' + h, { credentials:'same-origin' });
+    if (r.status === 401) { showLogin(); return; }
+    if (!r.ok) throw new Error('error ' + r.status);
+    const d = await r.json(); if (h === uHours) { U = d; if (tab === 'usage' && $('ug')) { drawUsage(); if (uPing) loadPing(false); } }
+  } catch (e) { toast(e.message); } finally { uBusy = false; if (h !== uHours) loadUsage(); }
+}
+function usageTab(m) {
+  if (!$('ug')) {
+    m.innerHTML = `<div id="ug"><div class="btns rng" style="margin-bottom:14px">${RANGES.map(r => `<button class="small" data-h="${r[0]}">${r[1]}</button>`).join('')}</div>
+      <div class="tiles" id="uTiles"></div>
+      <div id="uPingCard"></div>
+      <div class="ugrid">
+        <div class="card"><h2>People on the server</h2><div class="chart" id="cPeople"></div></div>
+        <div class="card"><h2 id="hMatches">Matches</h2><div class="chart" id="cMatches"></div></div></div>
+      <div class="card"><h2>Players</h2><div class="sub" style="margin-bottom:6px">Tap a player for a graph of their ping.</div><div class="scroll tall"><table id="uPlayers"></table></div></div>
+      <div class="ugrid">
+        <div class="card"><h2>Processor (% of one core)</h2><div class="chart" id="cCpu"></div></div>
+        <div class="card"><h2>Memory (MB)</h2><div class="chart" id="cMem"></div></div>
+        <div class="card"><h2>Game traffic (KB/s)</h2><div class="chart" id="cNet"></div></div>
+        <div class="card"><h2>Different players</h2><div class="chart" id="cDiff"></div></div></div>
+      <div class="card"><h2>Matches</h2><div class="scroll tall"><table id="uMatches"></table></div></div>
+      <div class="card"><h2>Joins and leaves</h2><div class="scroll tall"><table id="uVisits"></table></div></div>
+      <div class="sub" id="uNote"></div></div>`;
+    m.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { uHours = +b.dataset.h; loadUsage(); rng(); });
+    rng(); if (U) drawUsage();
+    loadUsage();
+  } else if (Date.now() - uAt > 30000) loadUsage();
+}
+function rng() { document.querySelectorAll('[data-h]').forEach(b => b.classList.toggle('on', +b.dataset.h === uHours)); }
+addEventListener('resize', () => { if (tab === 'usage' && $('ug') && U) { clearTimeout(rng.t); rng.t = setTimeout(() => { drawUsage(); if (uPing) loadPing(false); }, 200); } });
+
+function drawUsage() {
+  const d = U, A = usageAdd(d), n = Math.floor((d.now - d.from) / d.step) + 1, x = { from:d.from, step:d.step, n };
+  const col = k => { const v = new Array(n).fill(null); for (const r of d.load) { const i = (r[0] - d.from) / d.step; if (i >= 0 && i < n) v[i] = r[k]; } return v; };
+  const real = A.M.filter(m => !/^void/.test(m.result)), sum = (a, f) => a.reduce((t, v) => t + f(v), 0);
+  const waits = real.flatMap(m => m.wait), pinged = A.P.filter(p => p.ping >= 0), relayed = real.filter(m => m.relay > 0).length;
+  const peak = d.load.reduce((b, r) => r[2] > b[0] ? [r[2], r[0]] : b, [S.people.length, d.now]), mp = real.filter(m => m.ping >= 0);
+  const tiles = [[S.people.length + ' / ' + S.room.max_players, 'here now'], [peak[0], 'most at once (' + tLong(peak[1]) + ')'], [A.P.length, 'different players'], [sum(A.P, p => p.visits), 'visits'],
+    [real.length, 'matches'], [dur(sum(real, m => m.secs)), 'time in matches'], [dur(sum(A.P, p => p.secs)), 'player time on the server'],
+    [waits.length ? dur(Math.round(sum(waits, v => v) / waits.length)) : '–', 'average wait in the line'], [sum(A.P, p => p.gave), 'left before their first match'],
+    [pinged.length ? Math.round(sum(pinged, p => p.ping) / pinged.length) + ' ms' : '–', 'average ping to the server'], [mp.length ? Math.round(sum(mp, m => m.ping) / mp.length) + ' ms' : '–', 'average ping between players'],
+    [real.length ? Math.round(100 * relayed / real.length) + '%' : '–', 'matches relayed by the server'], [mb(d.out_kb), 'sent'], [mb(d.in_kb), 'received'],
+    [d.cpu.toFixed(1) + '%', 'processor now (of one core)'], [(d.rss_kb / 1024).toFixed(1) + ' MB', 'memory now'], [dur(d.now - d.started), 'since the server started']];
+  $('uTiles').innerHTML = tiles.map(t => `<div class="tile"><b>${esc(t[0])}</b><span>${esc(t[1])}</span></div>`).join('');
+  chart($('cPeople'), x, [{ name:'on the server', v:col(1) }, { name:'most', v:col(2) }, { name:'watching a match', v:col(3) }], 'people');
+  chart($('cCpu'), x, [{ name:'average', v:col(4) }, { name:'highest', v:col(5) }], '%');
+  chart($('cMem'), x, [{ name:'memory', v:col(6) }], 'MB');
+  chart($('cNet'), x, [{ name:'sent', v:col(8) }, { name:'received', v:col(7) }, { name:'relayed between players', v:col(9) }], 'KB/s');
+  // counts by local day, or by hour (5 minutes) for a short range
+  const unit = d.now - d.from > 3 * 86400 ? 'day' : d.now - d.from > 7200 ? 'hour' : '5 minutes';
+  const key = t => { const q = new Date(t * 1000); if (unit === 'day') q.setHours(0, 0, 0, 0); else if (unit === 'hour') q.setMinutes(0, 0, 0); else q.setMinutes(Math.floor(q.getMinutes() / 5) * 5, 0, 0); return q.getTime() / 1000; };
+  let ks = []; for (let t = key(d.from); t <= d.now; ) { ks.push(t); const q = new Date(t * 1000); if (unit === 'day') q.setDate(q.getDate() + 1); else q.setTime(q.getTime() + (unit === 'hour' ? 3600e3 : 300e3)); t = q.getTime() / 1000; }
+  ks = ks.slice(-366);
+  const at = new Map(ks.map((t, i) => [t, i])), cm = ks.map(() => 0), cp = ks.map(() => new Set()), here = (i, a, b) => { ks.forEach((t, k) => { if (t <= b && (ks[k + 1] || Infinity) > a) cp[k].add(i); }); };
+  for (const m of real) { const i = at.get(key(m.t)); if (i !== undefined) cm[i]++; }
+  for (const e of d.events) { if (e[0] === 'L') here(e[2], e[1] - e[4], e[1]); if (e[0] === 'J') here(e[2], e[1], e[1]); if (e[0] === 'M') { here(e[2], e[1], e[1]); here(e[3], e[1], e[1]); } }
+  for (const p of A.P) if (p.on) here(p.i, d.now - p.on.secs, d.now);
+  const bx = { from:ks[0], step:0, n:ks.length, label:(i, s) => unit === 'day' ? new Date(ks[i] * 1000).toLocaleDateString(undefined, s ? { month:'short', day:'numeric' } : { weekday:'long', month:'short', day:'numeric' }) : s ? tShort(ks[i], 60) : tLong(ks[i]) };
+  $('hMatches').textContent = 'Matches per ' + unit;
+  $('cDiff').previousElementSibling.textContent = 'Different players per ' + unit;
+  chart($('cMatches'), bx, [{ name:'matches', v:cm }], 'matches', true);
+  chart($('cDiff'), bx, [{ name:'players', v:cp.map(s => s.size) }], 'players', true);
+
+  const heads = [['name','Player'],['visits','Visits'],['secs','Time here'],['matches','Matches'],['wins','Wins'],['wait','Avg wait'],['gave','Left waiting'],['now','Ping now'],['ping','Avg ping'],['pmax','Highest'],['lost','Lost'],['first','First seen'],['last','Last seen']];
+  const val = (p, k) => k === 'name' ? p.name.toLowerCase() : k === 'wait' ? (p.waits ? p.wait / p.waits : -1) : k === 'now' ? (p.on ? p.on.ping : -1) : p[k];
+  const rows = A.P.slice().sort((a, b) => { const u = val(a, uSort[0]), v = val(b, uSort[0]); return (u < v ? -1 : u > v ? 1 : 0) * uSort[1]; });
+  $('uPlayers').innerHTML = `<tr>${heads.map(h => `<th class="sort${h[0] === 'name' ? '' : ' num'}" data-k2="${h[0]}">${h[1]}${uSort[0] === h[0] ? (uSort[1] < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr>` +
+    (rows.map(p => `<tr data-ping="${esc(p.id)}"><td>${esc(p.name)}${p.on ? '<span class="tag p">here</span>' : ''}</td><td class="num">${p.visits}</td><td class="num">${dur(p.secs)}</td><td class="num">${p.matches}</td><td class="num">${p.wins}</td>
+      <td class="num">${p.waits ? dur(Math.round(p.wait / p.waits)) : '–'}</td><td class="num">${p.gave || ''}</td><td class="num ${p.on ? pcls(p.on.ping) : ''}">${p.on ? msText(p.on.ping) : ''}</td><td class="num ${pcls(p.ping)}">${msText(p.ping)}</td>
+      <td class="num ${pcls(p.pmax)}">${msText(p.pmax)}</td><td class="num">${p.ping >= 0 ? (p.lost / 10).toFixed(1) + '%' : '–'}</td><td class="num">${tLong(p.first)}</td><td class="num">${p.on ? 'now' : tLong(p.last)}</td></tr>`).join('') || '<tr><td colspan="13" class="sub">Nobody in this time.</td></tr>');
+  $('uPlayers').querySelectorAll('[data-k2]').forEach(h => h.onclick = () => { const k = h.dataset.k2; uSort = [k, uSort[0] === k ? -uSort[1] : k === 'name' ? 1 : -1]; drawUsage(); });
+  $('uPlayers').querySelectorAll('[data-ping]').forEach(q => q.onclick = () => { uPing = q.dataset.ping; loadPing(true); });
+  const W = { ok:'', forfeit:' (the other left)' };
+  $('uMatches').innerHTML = '<tr><th>Started</th><th>Player 1</th><th>Player 2</th><th>Winner</th><th class="num">Length</th><th class="num">Ping between</th><th class="num">Pings to the server</th><th class="num">Relayed</th><th class="num">Watching</th></tr>' +
+    (A.M.slice(-300).reverse().map(m => `<tr><td>${tLong(m.t)}</td><td>${esc(m.p[0].name)}</td><td>${esc(m.p[1].name)}</td><td>${m.win ? esc(m.p[m.win - 1].name) + esc(W[m.result] ?? ' (' + m.result + ')') : `<span class="sub">did not count (${esc(m.result.replace(/^void-/, '').replace(/-/g, ' '))})</span>`}${m.why ? `<div class="sub" style="white-space:normal;min-width:220px;max-width:340px">${esc(m.why)}</div>` : ''}${m.cause ? `<div class="sub" style="white-space:normal;min-width:220px;max-width:340px">Lag: ${esc(m.cause)}</div>` : ''}</td>
+      <td class="num">${dur(m.secs)}</td><td class="num ${pcls(m.ping)}" title="${esc(m.q.map((q, k) => q.length ? `${m.p[k].name}: lost ${(q[2] / 10).toFixed(1)}%, delay ${(q[3] / 10).toFixed(1)}, ${q[5]} rollbacks a minute, waited ${q[6]}%, ${(q[7] / 10).toFixed(0)} fps, PC late with ${q[8]}%` : '').filter(x => x).join('\n'))}">${msText(m.ping)}</td><td class="num">${m.sp.map(msText).join(' / ')}</td><td class="num">${m.relay ? mb(m.relay) : 'no'}</td><td class="num">${m.watch}</td></tr>`).join('') || '<tr><td colspan="9" class="sub">No matches in this time.</td></tr>');
+  $('uVisits').innerHTML = '<tr><th>When</th><th>Player</th><th></th><th class="num">Stayed</th><th class="num">Matches</th><th class="num">Avg ping</th><th></th></tr>' +
+    (A.V.slice(-300).reverse().map(v => `<tr><td>${tLong(v.t)}</td><td>${esc(v.name)}</td><td>${v.what}</td>${v.what === 'left' ? `<td class="num">${dur(v.secs)}</td><td class="num">${v.matches}</td><td class="num ${pcls(v.ping)}">${msText(v.ping)}</td><td class="sub">${v.gave ? 'after waiting ' + dur(v.gave) + ' for a first match' : ''}</td>` : '<td></td><td></td><td></td><td></td>'}</tr>`).join('') || '<tr><td colspan="7" class="sub">Nobody in this time.</td></tr>');
+  $('uNote').textContent = 'The server asks every game for its ping every 2 seconds; an answer that takes longer than that counts as lost. Kept in usage.txt in the server\'s data folder.' + (d.cut ? ' This time range has more visits or matches than the page shows: the totals leave out the oldest.' : '');
+}
+async function loadPing(scroll) {
+  const id = uPing;
+  try {
+    const r = await fetch('/api/usage/ping?h=' + uHours + '&id=' + encodeURIComponent(id), { credentials:'same-origin' });
+    if (!r.ok) throw new Error('error ' + r.status);
+    const d = await r.json(), el = $('uPingCard'); if (!el || id !== uPing) return;
+    const n = Math.floor((d.now - d.from) / d.step) + 1, avg = new Array(n).fill(null), top = avg.slice(), lost = avg.slice();
+    for (const q of d.ping) { const i = (q[0] - d.from) / d.step; if (i < 0 || i >= n) continue; if (q[1] >= 0) { avg[i] = q[1]; top[i] = q[2]; } lost[i] = 100 * q[4] / q[3]; }
+    el.innerHTML = `<div class="card"><div class="row" style="padding:0 0 8px"><h2 class="grow" style="margin:0">${esc(d.name)}: ping</h2><button class="small" id="upX">Close</button></div>
+      ${d.ping.length ? '<div class="sub">Ping to the server (ms)</div><div class="chart" id="cPing"></div><div class="sub" style="margin-top:8px">Pings lost (%)</div><div class="chart" id="cLost"></div>' : '<div class="sub">No ping measured in this time.</div>'}</div>`;
+    $('upX').onclick = () => { uPing = null; el.innerHTML = ''; };
+    if (d.ping.length) { const x = { from:d.from, step:d.step, n }; chart($('cPing'), x, [{ name:'average', v:avg }, { name:'highest', v:top }], 'ms'); chart($('cLost'), x, [{ name:'lost', v:lost }], '%'); }
+    if (scroll) el.scrollIntoView({ behavior:'smooth', block:'center' });
+  } catch (e) { if (scroll) toast(e.message); }
+}
+
+function historyTab(m) {
+  const sel = histView || S.room.history;
+  m.innerHTML = `<div class="card"><h2>History files</h2>${S.histories.map(h => `<div class="row"><div class="grow"><span class="name">${esc(h.name)}</span>
+      ${h.active ? '<span class="tag p">in use</span>' : ''}${h.archived ? '<span class="tag">archived</span>' : ''}<div class="sub">created ${when(h.created)}</div></div>
+      <div class="btns"><button class="small" data-view="${esc(h.name)}">Matches</button>
+      ${canStats() ? `${!h.active && !h.archived ? `<button class="small" data-use="${esc(h.name)}">Use</button>` : ''}
+        <button class="small" data-more="${esc(h.name)}">More…</button>` : ''}
+      <a href="/api/history/${encodeURIComponent(h.name)}/download"><button class="small">Download</button></a></div></div>`).join('')}
+    ${canStats() ? `<form class="inline" id="newHist"><input id="newName" placeholder="New history, e.g. Season-2" pattern="[A-Za-z0-9_-]+"><button>Create</button></form>` : ''}</div>
+    <div class="card"><h2>Matches in ${esc(sel)}</h2><div id="mlist" class="scroll"><div class="sub">Loading…</div></div></div>`;
+  m.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { histView = b.dataset.view; histData = null; render(); });
+  m.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { if (confirm(`New matches go into "${b.dataset.use}" from the next match. OK?`)) act({ a:'hist_use', name:b.dataset.use }, 'Switched'); });
+  m.querySelectorAll('[data-more]').forEach(b => b.onclick = () => histSheet(S.histories.find(h => h.name === b.dataset.more)));
+  if ($('newHist')) $('newHist').onsubmit = e => { e.preventDefault(); act({ a:'hist_new', name:$('newName').value }, 'Created'); };
+  const show = d => {
+    if (!d) return;
+    $('mlist').innerHTML = d.list.length ? `<table><tr><th>#</th><th>When</th><th>Player 1</th><th>Player 2</th><th>Winner</th><th class="hide-m">Length</th>${canStats() ? '<th></th>' : ''}</tr>
+      ${d.list.map(x => `<tr style="${x.void ? 'opacity:.45;text-decoration:line-through' : ''}"><td>${x.id}</td><td>${ago(x.time)}</td>
+        <td>${esc(x.p1)}<div class="sub hide-m">${esc(team(x.chars1))}</div></td><td>${esc(x.p2)}<div class="sub hide-m">${esc(team(x.chars2))}</div></td>
+        <td>${esc(x.winner === 1 ? x.p1 : x.p2)}${x.result !== 'ok' ? `<div class="sub">${esc(x.result)}</div>` : ''}</td><td class="hide-m">${dur(x.length)}</td>
+        ${canStats() ? `<td><button class="small" data-m="${x.id}">Edit</button></td>` : ''}</tr>`).join('')}</table>` : '<div class="sub">No matches.</div>';
+    $('mlist').querySelectorAll('[data-m]').forEach(b => b.onclick = () => matchSheet(sel, d.list.find(x => x.id === +b.dataset.m)));
+  };
+  if (histData && histData.name === sel) show(histData); else loadHist(sel).then(d => { histData = d; show(d); });
+}
+function matchSheet(name, x) {
+  sheet(`<h3>Match ${x.id}: ${esc(x.p1)} vs ${esc(x.p2)}</h3><div class="sub">${when(x.time)} · winner ${esc(x.winner === 1 ? x.p1 : x.p2)}${x.void ? ' · voided' : ''}</div>
+    <div class="btns" style="margin-top:12px"><button id="w1">${esc(x.p1)} won</button><button id="w2">${esc(x.p2)} won</button>
+    <button class="danger" id="vd">${x.void ? 'Restore' : 'Void'}</button><button id="cl">Close</button></div>`, () => {
+      const done = () => { histData = null; closeSheet(); setTimeout(render, 300); };
+      $('w1').onclick = () => { if (confirm(`Record ${x.p1} as the winner?`)) { act({ a:'hist_winner', name, id:x.id, winner:1 }, 'Corrected'); done(); } };
+      $('w2').onclick = () => { if (confirm(`Record ${x.p2} as the winner?`)) { act({ a:'hist_winner', name, id:x.id, winner:2 }, 'Corrected'); done(); } };
+      $('vd').onclick = () => { if (confirm(x.void ? 'Count this match again?' : 'Void this match? It will not count.')) { act({ a:x.void ? 'hist_unvoid' : 'hist_void', name, id:x.id }, 'Done'); done(); } };
+      $('cl').onclick = closeSheet; });
+}
+function histSheet(h) {
+  sheet(`<h3>${esc(h.name)}</h3><label>Rename to</label><input id="rn" value="${esc(h.name)}">
+    <div class="btns" style="margin-top:12px"><button id="rnGo">Rename</button>
+    ${h.active ? '' : `<button id="arGo">${h.archived ? 'Unarchive' : 'Archive'}</button>`}
+    ${h.archived ? '' : '<button class="danger" id="rsGo">Reset…</button>'}
+    ${h.archived && isOp() ? '<button class="danger" id="delGo">Delete for good…</button>' : ''}<button id="cl">Close</button></div>`, () => {
+      $('rnGo').onclick = () => { act({ a:'hist_rename', name:h.name, to:$('rn').value }, 'Renamed'); closeSheet(); };
+      if ($('arGo')) $('arGo').onclick = () => { act({ a:'hist_archive', name:h.name, on:h.archived ? 0 : 1 }, 'Done'); closeSheet(); };
+      if ($('rsGo')) $('rsGo').onclick = () => { if (confirm(`Clear every match in "${h.name}"? A copy is saved first as an archived history.`)) { act({ a:'hist_reset', name:h.name }, 'Reset (copy saved)'); histData = null; closeSheet(); } };
+      if ($('delGo')) $('delGo').onclick = () => { if (prompt(`This deletes "${h.name}" for good and can't be undone. Type its name to confirm:`) === h.name) { act({ a:'hist_delete', name:h.name }, 'Deleted'); closeSheet(); } };
+      $('cl').onclick = closeSheet; });
+}
+
+function logTab(m) { m.innerHTML = `<div class="card"><h2>Action log</h2><div class="log">${S.log.slice().reverse().map(esc).join('\n') || 'Nothing yet.'}</div></div>`; }
+
+function teamTab(m) {
+  m.innerHTML = `<div class="card"><h2>Moderators</h2>${S.accounts.map(a => `<div class="row"><div class="grow"><span class="name">${esc(a.name)}</span>
+      <span class="tag">${a.role}</span>${a.role === 'moderator' && a.stats ? '<span class="tag p">stats & history</span>' : ''}</div>
+      ${a.role === 'moderator' ? `<div class="btns"><button class="small" data-perm="${esc(a.name)}" data-on="${a.stats ? 0 : 1}">${a.stats ? 'Stop stats changes' : 'Allow stats changes'}</button>
+        <button class="small" data-pw="${esc(a.name)}">Password…</button><button class="small danger" data-del="${esc(a.name)}">Remove</button></div>` : ''}</div>`).join('')}
+    <div class="btns" style="margin-top:10px"><button class="small" id="allOn">Allow all moderators to change stats</button><button class="small" id="allOff">Stop all</button></div>
+    <h2 style="margin-top:16px">Add a moderator</h2><form id="addMod" class="grid2"><div><label>Name</label><input id="mn" autocapitalize="none" required></div>
+     <div><label>Password (8+ characters)</label><input id="mp" type="password" autocomplete="new-password" required></div>
+     <div><label><input id="ms" type="checkbox" style="width:auto;min-height:0"> Can change stats and history</label></div><div><label>&nbsp;</label><button class="primary">Add moderator</button></div></form></div>
+    <div class="card"><h2>Signed in</h2>${S.sessions.map(s => `<div class="row"><div class="grow"><span class="name">${esc(s.account)}</span><div class="sub">${esc(s.ip)} · last used ${ago(s.last)}</div></div>
+      <button class="small danger" data-so="${esc(s.id)}">Sign out</button></div>`).join('')}</div>`;
+  m.querySelectorAll('[data-perm]').forEach(b => b.onclick = () => act({ a:'acct_stats', name:b.dataset.perm, on:b.dataset.on }, 'Updated'));
+  m.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm(`Remove moderator ${b.dataset.del}?`)) act({ a:'acct_del', name:b.dataset.del }, 'Removed'); });
+  m.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { const p = prompt(`New password for ${b.dataset.pw} (8+ characters)`); if (p) act({ a:'acct_pw', name:b.dataset.pw, password:p }, 'Password set'); });
+  m.querySelectorAll('[data-so]').forEach(b => b.onclick = () => act({ a:'signout', id:b.dataset.so }, 'Signed out'));
+  $('allOn').onclick = () => act({ a:'acct_stats', name:'*', on:1 }, 'All moderators can change stats');
+  $('allOff').onclick = () => act({ a:'acct_stats', name:'*', on:0 }, 'Only chosen moderators can change stats');
+  $('addMod').onsubmit = e => { e.preventDefault(); act({ a:'acct_add', name:$('mn').value, password:$('mp').value, stats:$('ms').checked ? 1 : 0 }, 'Moderator added').then(() => { formDirty = false; render(); }); };
+}
+
+// ---- the room's bots ----
+const lvls = v => Array.from({ length:10 }, (_, i) => `<option ${i + 1 === v ? 'selected' : ''}>${i + 1}</option>`).join('');
+async function sendBrain(text, mode) {
+  const r = await fetch('/api/bots/brain?mode=' + mode, { method:'POST', headers:{ 'X-CVS2':'1', 'Content-Type':'text/plain' }, body:text, credentials:'same-origin' });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+}
+let botCharsOpen = false;
+function botsTab(m) {
+  const B = S.bots, own = B.list.filter(b => !b.away), away = B.list.filter(b => b.away), br = B.brain;
+  const opt = (v, cur, text) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${text}</option>`, nums = (a, b) => Array.from({ length:Math.max(0, b - a + 1) }, (_, i) => a + i);
+  const chars = B.chars ? B.chars.split(',').map(Number) : [], shift = -new Date().getTimezoneOffset() - B.utc;     // the server's clock to this browser's
+  const hrs = cur => nums(0, 23).map(h => [((h * 60 + shift) % 1440 + 1440) % 1440, h]).sort((a, b) => a[0] - b[0])
+    .map(([t, h]) => opt(h, cur, new Date(2000, 0, 1, Math.floor(t / 60), t % 60).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }))).join('');
+  const row = (b, off) => `<tr><td><b>${esc(b.name)}</b></td><td><select data-lv="${b.id}" style="width:72px;min-height:32px;padding:3px 6px">${lvls(b.level)}</select></td>
+    <td>${off ? 'off' : esc(b.state)}</td><td class="num">${b.w} - ${b.l}</td><td class="num">${b.bw} - ${b.bl}</td>
+    <td><button class="small" data-rn="${b.id}">Rename</button> ${b.away ? `<button class="small" data-key="${b.id}">Set up</button> ` : ''}<button class="small danger" data-rm="${b.id}">Remove</button></td></tr>`;
+  const table = (l, on) => l.length ? `<div class="scroll"><table><tr><th>Name</th><th>Level</th><th>Now</th><th class="num">Against people</th><th class="num">Against bots</th><th></th></tr>${l.map((b, i) => row(b, i >= on)).join('')}</table></div>` : '';
+  m.innerHTML = `<div class="card"><h2>Bots in the server</h2>
+    ${B.why ? `<div class="sub mid" style="margin-bottom:8px">${esc(B.why)}</div>` : ''}
+    <div class="grid2">
+      <div><label>How many</label><select id="bCount">${Array.from({ length:Math.min(B.max, S.room.max_players - 1) + 1 }, (_, i) => `<option value="${i}" ${i === B.count ? 'selected' : ''}>${i || 'None'}</option>`).join('')}</select></div>
+      <div><label>When</label><select id="bWhen">${[['people','While someone is here'],['alone','Only while fewer than two people are here'],['always','Always: they practise when the room is empty']].map(o => `<option value="${o[0]}" ${o[0] === B.when ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+      <div><label>Level of new bots (1-10)</label><select id="bLevel">${lvls(B.level)}</select></div>
+      <div><label>Their matches count in the rankings</label><select id="bRank"><option value="0">No</option><option value="1" ${B.ranked ? 'selected' : ''}>Yes</option></select></div>
+    </div>
+    <div class="sub" style="margin:10px 0">People always go first: bots stand behind them in the line, stop their own match when someone gets ready, and leave when the room is full.</div>
+    ${table(own, B.count)}</div>
+  <div class="card"><h2>When they line up</h2>
+    <div class="sub" style="margin-bottom:8px">For all the room's bots, here and on other PCs. A match that has begun is played to its end.</div>
+    <div class="grid2">
+      <div><label>People waiting for a match</label><select id="bUpto"><option value="0">However many</option>${nums(1, Math.max(S.room.max_players, B.upto)).map(i => opt(i, B.upto, i === 1 ? 'Only 1, with no opponent' : '1 to ' + i)).join('')}</select></div>
+      <div><label>People in the room</label><select id="bBelow"><option value="0">However many</option>${nums(2, Math.max(S.room.max_players, B.below)).map(i => opt(i, B.below, 'Fewer than ' + i)).join('')}</select></div>
+      <div><label>Seconds people get to line up first after a match (0-300)</label><input type="number" id="bWait" min="0" max="300" value="${B.wait}"></div>
+      <div><label>Only when someone asks</label><select id="bAsk"><option value="0">No</option>${opt(1, B.ask, 'Yes: they write !bot in the chat')}</select></div>
+      <div><label>While people are here but nobody is ready</label><select id="bIdle"><option value="0">The bots wait</option>${opt(1, B.idle, 'The bots fight each other')}</select></div>
+      <div><label>!bot in the chat works at any time</label><select id="bAny"><option value="0">No</option>${opt(1, B.any, 'Yes: outside these limits, hours and rests too')}</select></div>
+      <div><label>Play from (your time)</label><select id="bFrom">${hrs(B.from)}</select></div>
+      <div><label>Until (the same hour: all day)</label><select id="bTo">${hrs(B.to)}</select></div>
+      <div><label>Matches in a row with people</label><select id="bRow"><option value="0">No limit</option>${[...new Set([1,2,3,4,5,6,8,10,15,20,B.row])].filter(i => i).sort((a, b) => a - b).map(i => opt(i, B.row, i)).join('')}</select></div>
+      <div><label>Then they rest, minutes (1-240)</label><input type="number" id="bRest" min="1" max="240" value="${B.rest}"></div>
+    </div></div>
+  <div class="card"><h2>How they play</h2>
+    <div class="grid2">
+      <div><label>Skill</label><select id="bAdapt"><option value="0">Always the bot's own level</option>${opt(1, B.adapt, 'Follows each player, remembered between visits')}</select></div>
+      ${B.adapt ? `<div><label>First level against a new player</label><select id="bStart">${[1,2,3,4,5,6,7,8,9,10].map(n => opt(n, B.start, n)).join('')}</select></div>
+      <div><label>Down one level when the bot wins</label><select id="bDown">${[1,2,3,4,5,6,7,8,9,10,15,20].map(n => opt(n, B.down, n === 1 ? 'Every time' : n + ' in a row')).join('')}</select></div>
+      <div><label>When the bot loses</label><select id="bUp"><option value="0">Stay at that level</option>${opt(1, B.up, 'Up one level')}${opt(2, B.up, 'Back to the first level')}</select></div>` : ''}
+    </div>
+    <label style="margin-top:10px">Characters they pick from: <b id="bCharN">${chars.length ? chars.length + ' chosen' : 'any'}</b></label>
+    <details id="bCharBox" ${botCharsOpen ? 'open' : ''}><summary class="sub">Choose</summary>
+      <div id="bChars" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin:8px 0">${CHARS.map((n, i) => `<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto;min-height:0" value="${i}" ${chars.includes(i) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>
+      <div class="sub">With fewer than three chosen, they fill the team with characters of their own choice.</div>
+      <div class="btns" style="margin-top:8px"><button id="bCharSave">Save</button><button id="bCharNone">Any character</button></div></details></div>
+  <div class="card"><h2>Bots on other PCs</h2>
+    <div class="sub" style="margin-bottom:8px">A game on another PC can play here as one of the room's bots. It shares the same learning.</div>
+    ${table(away, away.length)}<div class="btns" style="margin-top:10px"><button id="bAdd">Add one</button></div></div>
+  <div class="card"><h2>What they learned</h2>
+    <div class="sub">${br.records ? `${br.tries.toLocaleString()} moves tried so far, ${br.records.toLocaleString()} records${br.time ? ', last change ' + ago(br.time) : ''}.` : 'Nothing yet.'}
+      All the bots share it, learn from every fight, and use what is new from their next match. No new game version is needed.</div>
+    <div class="btns" style="margin-top:12px"><a href="/api/bots/brain" download="bots_brain.txt"><button type="button">Download</button></a>
+      <button id="brPut">Replace with a file</button><button id="brAdd">Add a file to it</button><button id="brOld">Go back to a copy</button><button class="danger" id="brNew">Forget everything</button></div>
+    <input type="file" id="brFile" class="hidden" accept=".txt,text/plain"></div>`;
+  const set = (id, key, done) => $(id).onchange = () => act({ a:'set', key, value:$(id).value }, done);
+  set('bCount', 'bots', 'Saved'); set('bWhen', 'bots_when', 'Saved'); set('bLevel', 'bot_level', 'Saved'); set('bRank', 'bots_ranked', 'Saved');
+  for (const [id, key] of [['bUpto','upto'],['bBelow','below'],['bWait','wait'],['bAsk','ask'],['bAny','any'],['bIdle','idle'],['bFrom','from'],['bTo','to'],['bRow','row'],['bRest','rest'],['bAdapt','adapt'],['bStart','start'],['bDown','down'],['bUp','up']]) if ($(id)) set(id, 'bots_' + key, 'Saved');
+  $('bCharBox').ontoggle = e => botCharsOpen = e.target.open;
+  const charSet = value => act({ a:'set', key:'bots_chars', value }, 'From their next match').then(() => { formDirty = false; });
+  $('bCharSave').onclick = () => charSet([...m.querySelectorAll('#bChars input:checked')].map(e => e.value).join(','));
+  $('bCharNone').onclick = () => charSet('');
+  m.querySelectorAll('[data-lv]').forEach(e => e.onchange = () => act({ a:'bot_set', id:e.dataset.lv, level:e.value }, 'From its next match'));
+  const name = id => B.list.find(b => b.id === id).name;
+  m.querySelectorAll('[data-rn]').forEach(e => e.onclick = () => { const n = prompt('Its name', name(e.dataset.rn)); if (n) act({ a:'bot_set', id:e.dataset.rn, name:n }, 'Renamed'); });
+  m.querySelectorAll('[data-rm]').forEach(e => e.onclick = () => { if (confirm(`Remove ${name(e.dataset.rm)}? What the bots learned stays.`)) act({ a:'bot_del', id:e.dataset.rm }, 'Removed'); });
+  m.querySelectorAll('[data-key]').forEach(e => e.onclick = async () => {
+    const r = await fetch('/api/bots/key?id=' + e.dataset.key, { credentials:'same-origin' }); if (!r.ok) return;
+    const k = await r.json();
+    sheet(`<h3>${esc(k.name)}</h3><div class="sub">On the other PC, start the game with these set, and with this room's address. Keep the key to yourself: whoever has it can play as this bot.</div>
+      <textarea rows="4" readonly style="margin-top:10px;font-family:monospace;font-size:12px">CVS2_LOBBY_ID=${esc(k.id)}\nCVS2_BOT_KEY=${esc(k.key)}\nRECOMP_HEADLESS=1</textarea>
+      <div class="sub" style="margin-top:6px">RECOMP_HEADLESS=1 (no window) is for Linux.</div><div class="btns" style="margin-top:12px"><button id="kOk">Close</button></div>`, () => $('kOk').onclick = closeSheet);
+  });
+  $('bAdd').onclick = () => { const n = prompt('A name for it'); if (n) act({ a:'bot_add', name:n, away:1 }, 'Added'); };
+  let mode = 'replace';
+  $('brPut').onclick = () => { mode = 'replace'; $('brFile').click(); };
+  $('brAdd').onclick = () => { mode = 'merge'; $('brFile').click(); };
+  $('brFile').onchange = async () => {
+    const f = $('brFile').files[0]; $('brFile').value = '';
+    if (!f || (mode === 'replace' && !confirm('Replace what the bots learned with this file? A copy is kept.'))) return;
+    try { await sendBrain(await f.text(), mode); toast('The bots have it from their next match'); } catch (e) { toast(e.message); }
+  };
+  $('brNew').onclick = async () => { if (confirm('Forget everything the bots learned? A copy is kept.')) try { await post('/api/bots/reset', {}); toast('Forgotten'); } catch (e) { toast(e.message); } };
+  $('brOld').onclick = async () => {
+    const r = await fetch('/api/bots/copies', { credentials:'same-origin' }), l = (await r.json()).copies;
+    const nm = n => n.replace(/bots_brain-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.txt/, '$1-$2-$3 $4:$5:$6');
+    if (!l.length) { toast('There are no copies yet'); return; }
+    sheet(`<h3>Go back to a copy</h3><label>Copy from</label><select id="cpSel">${l.map(n => `<option value="${n}">${nm(n)}</option>`).join('')}</select>
+      <div class="btns" style="margin-top:12px"><button class="primary" id="cpGo">Use it</button><button id="cpNo">Cancel</button></div>`, () => {
+        $('cpNo').onclick = closeSheet;
+        $('cpGo').onclick = async () => { try { await post('/api/bots/copy', { name:$('cpSel').value }); toast('The copy is in use'); } catch (e) { toast(e.message); } closeSheet(); };
+      });
+  };
+}
+
+// The stages by the game's numbers (0-10, the server's stages setting), named for what each one shows.
+const STAGES = ['Fire festival', 'Green hall', 'Desert rally', 'Windmills', 'Snowy street', 'Icebergs', 'Rooftops at dusk', 'Castle arena',
+  'Castle roof in the rain (boss)', 'Burning cavern (boss)', 'Training grid'];
+
+// ---- a newer version of the server ----
+function updateCard() {
+  const u = S.update, busy = u.state === 'checking' || u.state === 'loading' || u.state === 'ready';
+  const line = u.state === 'checking' ? 'Looking on GitHub...' : u.state === 'loading' ? `Downloading version ${esc(u.latest)}${u.pct ? ' · ' + u.pct + '%' : ''}` : u.state === 'ready' ? 'Starting the new version...'
+    : u.newer ? `<b>Version ${esc(u.latest)} is out.</b>` : u.latest ? 'This is the newest version.' : 'Not looked for a newer version yet.';
+  const how = !u.newer ? '' : u.kind === 'docker' ? `<div class="sub" style="margin-top:6px">This server runs in a container, which can't replace itself. Pull the new image and make the container again:<br><code>docker pull ghcr.io/dalves408/cvs2-lobby:latest</code><br>On Unraid: Docker, Check for Updates, then Apply.</div>`
+    : u.kind === 'other' ? '<div class="sub" style="margin-top:6px">This server was built by hand, so it is updated by hand too.</div>' : '';
+  return `<div class="card"><h2>Updates</h2><div>This server is version ${esc(u.version)}. ${line}</div>
+    ${u.error ? `<div class="sub badc" style="margin-top:6px">${esc(u.error)}</div>` : ''}${how}
+    ${u.when ? `<div class="sub" style="margin-top:4px">Looked ${ago(u.when)}</div>` : ''}
+    ${u.state === 'loading' && u.pct ? `<div class="bar" style="margin-top:8px"><i style="width:${u.pct}%"></i></div>` : ''}
+    <div class="btns" style="margin-top:12px">${u.newer && (u.kind === 'appimage' || u.kind === 'windows') ? `<button class="primary" id="updGo" ${busy ? 'disabled' : ''}>Update to ${esc(u.latest)}</button>` : ''}
+      <button id="updLook" ${busy ? 'disabled' : ''}>Check now</button>
+      ${u.latest && u.repo ? `<a href="https://github.com/${esc(u.repo)}/releases/latest" target="_blank" rel="noopener"><button type="button">What's new</button></a>` : ''}</div>
+    <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="updAuto" style="width:auto;min-height:0" ${u.auto ? 'checked' : ''}>Look for a newer version once a day</label></div>`;
+}
+function updateBind() {
+  $('updLook').onclick = () => act({ a:'upd_check' });
+  $('updAuto').onchange = () => act({ a:'set', key:'update_check', value:$('updAuto').checked ? 1 : 0 }, 'Saved');
+  if ($('updGo')) $('updGo').onclick = () => {
+    const n = S.people.filter(p => !p.bot).length;
+    if (confirm(`Update the server to ${S.update.latest}? It starts again, which takes a few seconds.` + (n ? `\n\n${n} ${n === 1 ? 'person is' : 'people are'} here: their games connect again by themselves` + (S.match ? ', but the match being played ends and does not count.' : '.') : '') +
+      '\n\nPlayers need the same version of the game as each other, so tell them to update too.')) act({ a:'upd_go' }, 'Updating');
+  };
+}
+
+function settingsTab(m) {
+  const r = S.room;
+  const stPicked = String(r.stages || '').split(',').filter(x => x !== '').map(Number);
+  const stMode = !stPicked.length ? 'all' : stPicked.length === 1 ? 'one' : 'list';
+  const f = (k, label, type, extra) => `<div><label>${label}</label><input data-k="${k}" type="${type || 'text'}" value="${esc(r[k])}" ${extra || ''}></div>`;
+  m.innerHTML = updateCard() + `<div class="card"><h2>Room</h2><div class="grid2">
+    ${f('name', 'Room name', 'text', 'maxlength="63"')}${f('max_players', 'Room size (2-16)', 'number', 'min="2" max="16"')}
+    ${f('streak_cap', 'Win-streak cap (0 = off)', 'number', 'min="0" max="20"')}${f('select_secs', 'Character select time limit (s)', 'number', 'min="10" max="120"')}
+    ${f('start_secs', 'Time for both games to reach the match (s)', 'number', 'min="30" max="600"')}${f('match_mins', 'Longest match (min)', 'number', 'min="5" max="120"')}
+    ${f('mod_ban_mins', 'Longest ban a moderator can give (min)', 'number', 'min="10" max="10080"')}
+    ${f('resume_secs', 'Time a restarting or dropped game keeps its place (s)', 'number', 'min="2" max="300"')}
+    ${f('early_leave_secs', 'Leaving before the fight or this soon into it does not count (s)', 'number', 'min="0" max="600"')}
+    ${f('winner_secs', 'Time the winner has to leave the queue before the next match (s)', 'number', 'min="0" max="60"')}
+    ${f('pause_secs', 'Longest pause in a match, then play goes on by itself (s, from the next match)', 'number', 'min="5" max="300"')}
+    <div><label>Fight rules (from the next match)</label><select data-k="eo_rules"><option value="0" ${r.eo_rules ? '' : 'selected'}>Dreamcast</option><option value="1" ${r.eo_rules ? 'selected' : ''}>Xbox EO</option></select></div>
+    <div><label>Matches run with everything unlocked (from the next match)</label><select data-k="unlock_all"><option value="1" ${r.unlock_all ? 'selected' : ''}>On</option><option value="0" ${r.unlock_all ? '' : 'selected'}>Off</option></select></div>
+    <div><label>Match type (from the next match)</label><select data-k="match_type">${['Ratio Match', '3 on 3 Match', 'Single Match'].map((n, i) => `<option value="${i}" ${+r.match_type === i ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label>The room draws each match's stage (off: the two players pick it; from the next match)</label><select data-k="auto_versus"><option value="1" ${r.auto_versus ? 'selected' : ''}>On</option><option value="0" ${r.auto_versus ? '' : 'selected'}>Off</option></select></div>
+    <div><label>Message of the day</label><input data-k="motd" value="${esc(r.motd)}" maxlength="255"></div></div>
+    <h2 style="margin-top:16px">Chat</h2><div class="sub">Against spam, for lines from the game and from phones alike. A refused line is a strike;
+      enough strikes within a minute mute the player for a while (moderators can unmute them early).</div><div class="grid2">
+    ${f('chat_burst', 'Most messages in a row (1-20)', 'number', 'min="1" max="20"')}${f('chat_window', '...within this many seconds', 'number', 'min="1" max="120"')}
+    ${f('chat_repeat_secs', 'Same message again blocked for (s, 0 = allowed)', 'number', 'min="0" max="600"')}${f('chat_max_len', 'Longest message (characters, 10-300)', 'number', 'min="10" max="300"')}
+    ${f('chat_strikes', 'Strikes within a minute before a mute (0 = never)', 'number', 'min="0" max="20"')}${f('chat_mute_mins', 'Spam mute length (min, 0 = never)', 'number', 'min="0" max="1440"')}
+    <div><label>Website links in chat</label><select data-k="chat_no_links"><option value="1" ${r.chat_no_links ? 'selected' : ''}>Blocked</option><option value="0" ${r.chat_no_links ? '' : 'selected'}>Allowed</option></select></div>
+    <div><label>Bad words in chat (chat_words.txt)</label><select data-k="chat_filter"><option value="1" ${r.chat_filter ? 'selected' : ''}>Hidden: f***</option><option value="0" ${r.chat_filter ? '' : 'selected'}>Allowed</option></select></div></div>
+    <div style="margin-top:12px"><label>Hidden words, one a line <span class="sub" id="wdCount"></span></label>
+      <textarea id="wdText" rows="12" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:monospace">${esc(words ? words.text : '')}</textarea>
+      <div class="sub">A * at the end also hides longer words that start the same way. A # in front switches a line off. A - in front never hides that word.
+        Changes apply at once, without a restart.</div>
+      <div class="btns" style="margin-top:8px"><button class="primary" id="wdSave">Save the words</button><button id="wdReset">Back to the original list</button></div></div>
+    <h2 style="margin-top:16px">Stages</h2><div class="grid2">
+    <div><label>The stages matches are played on (from the next match)</label><select id="stMode">
+      <option value="all" ${stMode === 'all' ? 'selected' : ''}>Random: any stage (the game picks)</option>
+      <option value="one" ${stMode === 'one' ? 'selected' : ''}>Always one stage</option>
+      <option value="list" ${stMode === 'list' ? 'selected' : ''}>Random from the stages ticked</option></select></div>
+    <div id="stOneBox" ${stMode === 'one' ? '' : 'hidden'}><label>The stage</label><select id="stOne">${STAGES.map((n, i) =>
+      `<option value="${i}" ${stPicked.length && stPicked[0] === i ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
+    <div id="stListBox" ${stMode === 'list' ? '' : 'hidden'}><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 12px;margin-top:8px">
+      ${STAGES.map((n, i) => `<label style="display:flex;align-items:center;gap:6px;color:var(--fg,inherit);margin:4px 0"><input type="checkbox" data-st="${i}" ${stMode !== 'list' || stPicked.includes(i) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>
+      <div class="btns" style="margin-top:6px"><button class="small" id="stAll" type="button">Tick all</button><button class="small" id="stNone" type="button">Untick all</button></div></div>
+    <input type="hidden" data-k="stages" id="stVal" value="${esc(r.stages)}">
+    <h2 style="margin-top:16px">Web UI</h2><div class="grid2">
+    <div><label>Reachable from (this PC always)</label><select data-k="web_access">${[['local','This PC only'],['lan','The local network'],['tailscale','Tailscale'],['lan+tailscale','Local network and Tailscale']]
+      .map(o => `<option value="${o[0]}" ${o[0] === r.web_access ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+    ${f('web_port', 'Web UI port (applies at the next start)', 'number', 'min="1" max="65535"')}${f('port', 'Lobby port (applies at the next start)', 'number', 'min="1" max="65535"')}</div>
+    <div class="btns" style="margin-top:14px"><button class="primary" id="saveSet">Save</button></div>
+    <div class="sub" style="margin-top:10px">Game build in use: ${esc(r.build || '(set by the first person to join)')}</div></div>`;
+  updateBind();
+  const stSync = () => {                 // the chooser into the stages setting: "", "3" or "1,4,7"
+    const mode = $('stMode').value;
+    $('stOneBox').hidden = mode !== 'one'; $('stListBox').hidden = mode !== 'list';
+    $('stVal').value = mode === 'all' ? '' : mode === 'one' ? $('stOne').value
+      : [...m.querySelectorAll('[data-st]')].filter(c => c.checked).map(c => c.dataset.st).join(',');
+    formDirty = true;
+  };
+  m.querySelectorAll('#stMode, #stOne, [data-st]').forEach(el => el.onchange = stSync);
+  $('stAll').onclick = () => { m.querySelectorAll('[data-st]').forEach(c => c.checked = true); stSync(); };
+  $('stNone').onclick = () => { m.querySelectorAll('[data-st]').forEach(c => c.checked = false); stSync(); };
+  const wdShow = () => { if ($('wdText') && words) { $('wdText').value = words.text; $('wdCount').textContent = '(' + words.words + ' in use)'; } };
+  const wdSave = async (text, done) => { try { words = await post('/api/words', { text }); wdShow(); formDirty = false; toast(done); } catch (e) { toast(e.message); } };
+  if (words) $('wdCount').textContent = '(' + words.words + ' in use)';
+  else fetch('/api/words', { credentials:'same-origin' }).then(x => x.ok ? x.json() : null).then(j => { if (j && !formDirty) { words = j; wdShow(); } }).catch(() => {});
+  $('wdSave').onclick = () => wdSave($('wdText').value, 'Word list saved');
+  $('wdReset').onclick = () => { if (confirm('Replace the list with the original one?')) wdSave('', 'The original list is back'); };
+  $('saveSet').onclick = async () => {
+    if ($('stMode').value === 'list' && !$('stVal').value) { toast('Tick at least one stage'); return; }
+    const changed = [...m.querySelectorAll('[data-k]')].filter(el => String(el.value) !== String(r[el.dataset.k]));
+    if (changed.find(el => el.dataset.k === 'web_access') && !confirm('Change where the web UI can be reached from?')) return;
+    for (const el of changed) { try { await post('/api/action', { a:'set', key:el.dataset.k, value:el.value }); } catch (e) { toast(el.dataset.k + ': ' + e.message); return; } }
+    toast(changed.length ? 'Saved' : 'Nothing changed');
+    formDirty = false; render();
+  };
+}
+
+start();
+</script>
+</body>
+</html>

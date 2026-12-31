@@ -1,0 +1,117 @@
+[
+ {
+  "start": "0x00016430",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0007ABB0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0007EDE0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00086290",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00091E00",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00091E80",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000A14E0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000B38C0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000B4D50",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00146C20",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00148090",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00148920",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0014AF10",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00166970",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x001692D0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0016ABF0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00174C70",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0017E7F0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0020C950",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0020C9C0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00224290",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x002242A0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0023A8EF",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ }
+]

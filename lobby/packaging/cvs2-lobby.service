@@ -1,0 +1,27 @@
+# systemd unit for the CvS2 lobby server (Linux), to install by hand. `sudo cvs2_lobby --install-service` does it
+# for you, under systemd or SysVinit (packaging/README.md).
+#   sudo cp cvs2_lobby /usr/local/bin/
+#   sudo cp cvs2-lobby.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now cvs2-lobby
+#   journalctl -u cvs2-lobby        (the web UI's first password is in the log)
+# Data (settings, bans, accounts, history) is kept in /var/lib/cvs2-lobby.
+[Unit]
+Description=CvS2 lobby server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=cvs2-lobby
+ExecStart=/usr/local/bin/cvs2_lobby -cli --data /var/lib/cvs2-lobby
+Restart=on-failure
+RestartSec=5
+# stdin is not a console here: use the web UI
+StandardInput=null
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
