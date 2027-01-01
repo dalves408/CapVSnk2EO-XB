@@ -221,12 +221,13 @@ void cvs2_auto_frame(double ms)          /* once for each frame of a session tha
 #define REP_ROWS 10                       /* saved matches on one page */
 enum { IT_RES, IT_UP, IT_SPRITE, IT_SMOOTH, IT_SHARPEN, IT_VSYNC, IT_HIRES,             /* these change the picture (set_put) */
        IT_FS, IT_WINSIZE, IT_STRETCH, IT_BORDER, IT_AUTO, IT_MUSIC, IT_SFX, IT_RUMBLE, IT_BOT, IT_BOTLEVEL, IT_UNLOCK, IT_EO,
-       IT_BTN0, IT_BTN_LAST = IT_BTN0 + CVS2_BUTTONS - 2, IT_SWAP, IT_BDEF,             /* CONTROLS */
+       IT_BTN0, IT_BTN_LAST = IT_BTN0 + CVS2_PAD - 1, IT_MAP0, IT_MAP_LAST = IT_MAP0 + CVS2_MAP - 1, IT_CPAGE, IT_ICONS, IT_SWAP, IT_BDEF,             /* CONTROLS */
        IT_KEY0, IT_KEY_LAST = IT_KEY0 + KEY_ROWS - 1, IT_KDEF,                          /* KEYBOARD */
        IT_NAME, IT_ADDR, IT_SRV0, IT_SRV_LAST = IT_SRV0 + SRV_ROWS - 1, IT_SEARCH, IT_FIND, IT_JOIN, IT_LEAVE, IT_FW,   /* ROOM */
        IT_NMODE, IT_NADDR, IT_DELAY, IT_NSTART,                                         /* DIRECT */
        IT_RSAVE, IT_REP0, IT_REP_LAST = IT_REP0 + REP_ROWS - 1, IT_RPAGE,                /* REPLAYS */
        IT_TOUCH, IT_TURN, IT_LAYOUT, IT_REPORT, IT_STORAGE, IT_BORDERDIR,                            /* Android: GAME, and the borders folder on VIDEO */
+       IT_TEXDEL,                                                                        /* VIDEO, while there are hi-res textures to remove */
        IT_LIVE, IT_LIVESET, IT_MIC, IT_MICVOL, IT_NOISE, IT_VOICEVOL,                                                             /* the game's own Xbox Live: DIRECT */
        IT_SEC_SOUND, IT_SEC_GAME, IT_SEC_SCREEN, IT_SEC_PICTURE, IT_SEC_BUTTONS, IT_SEC_YOU, IT_SEC_SERVER, IT_SEC_NET, IT_SEC_REPLAYS, IT_SEC_LIVE,   /* headings, not settings */
        IT_CLOSE, IT_QUIT, SET_ITEMS };
@@ -241,22 +242,26 @@ static const char *const TABS[] = { "GAME", "VIDEO", "CONTROLS", "KEYS", "ROOM",
 static const char *const SET_LABEL[SET_ITEMS] = {
     "Render Scale", "Upscaling", "Sprite filter", "Smoothing", "Sharpen", "VSync", "Hi-res textures",
     "Fullscreen", "Window size", "Stretch image", "Border", "Online 60 FPS", "Music volume", "Effects volume", "Strong rumble", "Bot", "Bot level", "Unlock everything", "Xbox EO rules",
-    "{X}", "{Y}", "{RB} {RT}", "{A}", "{B}", "{LB} {LT}", "{BACK}", "Swap buttons", "DEFAULT BUTTONS",
+    "{X}", "{Y}", "{RB}", "{RT}", "{A}", "{B}", "{LB}", "{LT}", "{BACK}", "{L3}", "{R3}",
+    "{X}", "{Y}", "{RB}", "{RT}", "{A}", "{B}", "{LB}", "{LT}", "{BACK}", "{L3}", "{R3}", "{START}", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Left stick", "Right stick",
+    "Controls for", "Button icons", "Swap buttons", "DEFAULT BUTTONS",
     "Stick up", "Stick down", "Stick left", "Stick right", "X", "Y", "RB", "A", "B", "LB", "RT", "LT", "Start", "Back", "DEFAULT KEYS",
     "Your name", "Server address", "", "", "", "Servers found", "Search for servers", "Join the server", "Leave the room", "Firewall",
     "Play as", "Host's address", "Input delay", "Start",
     "Save every match", "", "", "", "", "", "", "", "", "", "", "Page",
-    "On-screen controls", "Screen rotation", "Edit touch controls", "Report a problem", "Move to SD card", "Open border folder", "Xbox Live", "Setup Insignia", "Microphone", "Microphone level", "Noise filter", "Voice volume",
+    "On-screen controls", "Screen rotation", "Edit touch controls", "Report a problem", "Move to SD card", "Open border folder", "Remove textures", "Xbox Live", "Setup Insignia", "Microphone", "Microphone level", "Noise filter", "Voice volume",
     "SOUND", "GAMEPLAY", "SCREEN", "PICTURE", "BUTTON CONFIG", "YOU", "LOBBY SERVER", "ANOTHER PC", "SAVED MATCHES", "XBOX LIVE (INSIGNIA)",
     "Close menu", "Quit game" };
 static const uint8_t KEY_ROW[KEY_ROWS] = { 16, 17, 18, 19, 10, 11, 12, 8, 9, 13, 15, 14, 4, 5 };   /* each line's row of the toolkit's key map */
 static int is_section_row(int i) { return i >= IT_SEC_SOUND && i <= IT_SEC_LIVE; }
 static int is_btn_row(int i) { return i >= IT_BTN0 && i <= IT_BTN_LAST; }
+static int is_map_row(int i) { return i >= IT_MAP0 && i <= IT_MAP_LAST; }
+static int s_cpage;                        /* CONTROLS: 0 AC-ISM's buttons, 1 EO-ISM's, 2 the sticks, the d-pad and START */
 static int is_key_row(int i) { return i >= IT_KEY0 && i <= IT_KEY_LAST; }
 static int is_rep_row(int i) { return i >= IT_REP0 && i <= IT_REP_LAST; }
 static int is_srv_row(int i) { return i >= IT_SRV0 && i <= IT_SRV_LAST; }
 static int is_text_row(int i) { return i == IT_NAME || i == IT_ADDR || i == IT_NADDR; }
-static int is_button_row(int i) { return i == IT_BDEF || i == IT_KDEF || i == IT_NSTART || i == IT_FIND || i == IT_JOIN || i == IT_LEAVE || i == IT_FW || i == IT_LAYOUT || i == IT_REPORT || i == IT_STORAGE || i == IT_BORDERDIR || i == IT_LIVESET || (i == IT_HIRES && !pack_ok()); }
+static int is_button_row(int i) { return i == IT_BDEF || i == IT_KDEF || i == IT_NSTART || i == IT_FIND || i == IT_JOIN || i == IT_LEAVE || i == IT_FW || i == IT_LAYOUT || i == IT_REPORT || i == IT_STORAGE || i == IT_BORDERDIR || i == IT_TEXDEL || i == IT_LIVESET || (i == IT_HIRES && !pack_ok()); }
 
 /* ---- REPLAYS: the matches that were saved (cvs2_replay.c) ---- */
 #define REP_MAX 500
@@ -289,6 +294,15 @@ static void rep_side(char *out, size_t n, const ReplayInfo *q, int i)
 
 static int voice_ready(void) { return cvs2_live_ready() || cvs2_live_on(); }   /* (on without an identity: a test) */
 /* The lines of the open tab, then Close and Quit. */
+static volatile LONG s_tex_removing;                 /* 1: being deleted, 2: done, 3: done, but not all */
+static DWORD s_tex_at;
+static int tex_here(void)                            /* an installed pack or part of one; looked at twice a second */
+{
+    static int is; DWORD now = GetTickCount();
+    if (s_tex_removing) return 1;
+    if (!s_tex_at || now - s_tex_at > 500) { s_tex_at = now | 1; is = tj_state() == TJ_RUNNING ? 0 : tj_here(); }
+    return is;
+}
 static int tab_rows(int *out)
 {
     static const int game[] = { IT_SEC_SOUND, IT_MUSIC, IT_SFX, IT_SEC_GAME,
@@ -305,7 +319,7 @@ static int tab_rows(int *out)
                                  IT_FS, IT_WINSIZE,
 #endif
                                  IT_STRETCH, IT_BORDER, IT_VSYNC,
-                                 IT_SEC_PICTURE, IT_RES, IT_UP, IT_SPRITE, IT_SMOOTH, IT_SHARPEN, IT_HIRES, IT_AUTO,
+                                 IT_SEC_PICTURE, IT_RES, IT_UP, IT_SPRITE, IT_SMOOTH, IT_SHARPEN, IT_HIRES, IT_AUTO, IT_TEXDEL,
 #ifdef __ANDROID__
                                  IT_BORDERDIR,
 #endif
@@ -338,8 +352,14 @@ static int tab_rows(int *out)
 #ifdef __ANDROID__
         if (*r == IT_STORAGE && !port_storage_big()[0] && !port_storage_card()[0]) continue;      /* no card in the device */
 #endif
+        if (*r == IT_TEXDEL && !tex_here()) continue;
         out[n++] = *r; } }
-    else if (s_tab == TAB_CONTROLS) { out[n++] = IT_SEC_BUTTONS; for (i = IT_BTN0; i <= IT_BDEF; i++) out[n++] = i; }
+    else if (s_tab == TAB_CONTROLS) {
+        out[n++] = IT_CPAGE; out[n++] = IT_ICONS;
+        for (i = 0; i < (s_cpage < 2 ? CVS2_PAD : 7); i++) out[n++] = (s_cpage == 0 ? IT_BTN0 : IT_MAP0 + (s_cpage == 1 ? MAP_EO : MAP_NAV)) + i;
+        if (s_cpage == 2) out[n++] = IT_SWAP;
+        out[n++] = IT_BDEF;
+    }
     else for (i = IT_KEY0; i <= IT_KDEF; i++) out[n++] = i;
     out[n++] = IT_CLOSE;
     out[n++] = IT_QUIT;
@@ -414,8 +434,11 @@ static int set_count(int i)
     if (i == IT_RPAGE) return rep_pages();
     if (is_rep_row(i)) return 2;
     if (is_btn_row(i)) return CVS2_ACTIONS;
+    if (is_map_row(i)) return cvs2_map_count(i - IT_MAP0);
     switch (i) {
     case IT_RES: return RES_N;
+    case IT_CPAGE: return 3;
+    case IT_ICONS: return 9;
     case IT_SPRITE: case IT_SWAP: return 4;
     case IT_SMOOTH: case IT_SHARPEN: return s_sprite ? 3 : 0;
     case IT_RSAVE: case IT_UP: case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_AUTO: case IT_RUMBLE: case IT_BOT: case IT_TOUCH: case IT_TURN: return 2;
@@ -438,7 +461,8 @@ static int set_count(int i)
 
 static int set_get(int i)
 {
-    if (is_btn_row(i)) { uint8_t c[CVS2_BUTTONS]; cvs2_buttons_mine(c); return c[i - IT_BTN0]; }
+    if (is_btn_row(i)) { uint8_t c[CVS2_PAD]; cvs2_pad_mine(c); return c[i - IT_BTN0]; }
+    if (is_map_row(i)) return cvs2_map(i - IT_MAP0);
     switch (i) {
     case IT_RES: return s_scale - 1;
     case IT_UP: return s_upscaling;
@@ -454,6 +478,8 @@ static int set_get(int i)
     case IT_RUMBLE: return cvs2_rumble_strong();
     case IT_BOT: return cvs2_bot_on();
     case IT_BOTLEVEL: return cvs2_bot_level() - 1;
+    case IT_CPAGE: return s_cpage;
+    case IT_ICONS: return cvs2_prompt_forced();
     case IT_SWAP: return cvs2_face_swap();
     case IT_UNLOCK: return cvs2_unlock_on();
     case IT_EO: return cvs2_eo_rules_on();
@@ -481,7 +507,7 @@ static int set_get(int i)
     return 0;
 }
 
-static const char *key_name(int vk)
+const char *cvs2_key_name(int vk)
 {
     static char t[40];
 #ifdef _WIN32
@@ -507,7 +533,14 @@ static const char *set_text(int i)
     int v = set_get(i);
     if (is_btn_row(i)) return cvs2_action_name[v];
     if (is_rep_row(i)) return i != s_sel ? "" : s_rep_armed ? (s_rep_act ? "Again: delete" : "Again: watch") : s_rep_act ? "Delete" : "Watch";
-    if (is_key_row(i)) return s_capture == i ? "Press a key..." : key_name(cvs2_key(KEY_ROW[i - IT_KEY0]));
+    if (is_map_row(i)) {                             /* as the pad in use calls it */
+        static const char *const NAV[7] = { "Start", "Back", "Up", "Down", "Left", "Right", "None" }, *const ST[4] = { "Left stick", "Right stick", "D-pad", "None" };
+        int k = i - IT_MAP0;
+        if (k >= MAP_STICK) return ST[v];
+        if (k >= MAP_NAV) { const char *w = v < 2 ? ui_prompt_word(v ? "BACK" : "START", cvs2_prompt_pad_style()) : NULL; return w ? w : NAV[v]; }
+        return cvs2_eo_name[v];
+    }
+    if (is_key_row(i)) return s_capture == i ? "Press a key..." : cvs2_key_name(cvs2_key(KEY_ROW[i - IT_KEY0]));
     switch (i) {
     case IT_RES: return SET_RES[v];
     case IT_SPRITE: return SET_SPRITE[v];
@@ -521,8 +554,9 @@ static const char *set_text(int i)
         {   /* short enough for the line; the hint under the menu has the rest */
             static char t[48]; int st = tj_state();
             if (st == TJ_RUNNING) { tj_short(t, sizeof t); return t; }
-            return st == TJ_FAILED ? "Retry download" : st == TJ_STOPPED ? "Resume download" : "Download";
+            return st == TJ_FAILED ? "Retry download" : st == TJ_STOPPED ? "Resume download" : "Get hi-res textures";
         }
+    case IT_TEXDEL: return s_tex_removing ? "Removing..." : s_start_armed && s_sel == i ? "Press again to remove" : "Remove textures";
 #ifdef __ANDROID__
     case IT_STORAGE: return s_start_armed && s_sel == i ? "Press again to start" : port_storage_big()[0] ? "Move to built-in storage" : "Move to SD card";
 #endif
@@ -539,6 +573,8 @@ static const char *set_text(int i)
     case IT_BOTLEVEL: snprintf(t, sizeof t, "%d of 10", v + 1); return t;
     case IT_AUTO: return !v ? "Off" : s_auto_on && s_auto_level ? "On (turned down now)" : "On";
     case IT_BORDER: return s_stretch ? "Stretch image is on" : !cvs2_border_count() ? "None (add pictures)" : cvs2_border_name(v - 1);
+    case IT_CPAGE: { static const char *const P[3] = { "AC-ISM", "EO-ISM", "Sticks and D-pad" }; return P[v]; }
+    case IT_ICONS: { static const char *const K[9] = { "Auto", "Keyboard", "Xbox", "Xbox 360", "PlayStation 4", "PlayStation 5", "Nintendo Pro", "Joy-Con", "Retro" }; return K[v % 9]; }
     case IT_SWAP: { static const char *const SW[4] = { "Off", "A and B", "X and Y", "A and B, X and Y" }; return SW[v & 3]; }
     case IT_DELAY: {
         int d = v - 1;
@@ -589,7 +625,8 @@ static const char *set_text(int i)
 
 static void set_put(int i, int v)
 {
-    if (is_btn_row(i)) { uint8_t c[CVS2_BUTTONS]; cvs2_buttons_mine(c); c[i - IT_BTN0] = (uint8_t)v; if (i == IT_BTN_LAST) c[7] = CVS2_ACTIONS - 1; cvs2_buttons_set(c); return; }
+    if (is_btn_row(i)) { uint8_t c[CVS2_PAD]; cvs2_pad_mine(c); c[i - IT_BTN0] = (uint8_t)v; cvs2_pad_set(c); return; }
+    if (is_map_row(i)) { cvs2_map_set(i - IT_MAP0, v); return; }
     switch (i) {
     case IT_RES: s_scale = v + 1; cfg_put("resolution_scale", s_scale); break;
     case IT_UP: s_upscaling = v; cfg_put("upscaling", v); break;
@@ -605,6 +642,8 @@ static void set_put(int i, int v)
     case IT_RUMBLE: cvs2_rumble_strong_set(v); break;
     case IT_BOT: cvs2_bot_set(v); break;
     case IT_BOTLEVEL: cvs2_bot_level_set(v + 1); cvs2_ini_put("bot", "level", v + 1); break;
+    case IT_CPAGE: s_cpage = v; break;
+    case IT_ICONS: cvs2_prompt_force(v); break;
     case IT_SWAP: cvs2_face_swap_set(v); break;
     case IT_UNLOCK: cvs2_unlock_set(v); break;
     case IT_EO: cvs2_eo_rules_set(v); break;
@@ -826,9 +865,16 @@ static void settings_hint(char *msg, size_t n)
                             : "On-screen keyboard: {A} types, {B} deletes, {START} done.");
         return;
     }
+    if (is_map_row(s_sel)) {
+        int k = s_sel - IT_MAP0;
+        if (k >= MAP_STICK) snprintf(msg, n, "What this stick works as, everywhere in the game. EO-ISM moves with the left stick and does special moves with the right one.");
+        else if (k >= MAP_NAV) snprintf(msg, n, "What this control works as, everywhere in the game. This menu keeps its own controls, so you can always change it back.");
+        else snprintf(msg, n, "What this button does in fights with EO-ISM controls, for controller 1. By pressure: how far you press a trigger makes it light, medium or heavy. Special: that way on the right stick.");
+        return;
+    }
     if (is_btn_row(s_sel)) {
-        snprintf(msg, n, "What this button does in fights with AC-ISM controls. It is the game's own Button Config for "
-                 "controller 1. %s", net ? "In a session it counts from the next one." : "EO-ISM, the right-stick controls, has fixed buttons.");
+        snprintf(msg, n, "What this button does in fights with AC-ISM controls, for controller 1. Each button has its own action, and two may have the same. "
+                 "EO-ISM, the right-stick controls, has its own page here.");
         return;
     }
     if (is_key_row(s_sel)) {
@@ -933,6 +979,7 @@ static void settings_hint(char *msg, size_t n)
         else if (st == TJ_RUNNING) snprintf(msg, n, "Hi-res textures: %s. It carries on while you play; %s%s stops it, and what has come so far is kept.", line, who, ok);
         else snprintf(msg, n, "Hi-res textures: %s", line);
         return; }
+    case IT_TEXDEL: snprintf(msg, n, "%s%s twice to delete the downloaded hi-res textures and free their space. Your own pictures in the texture_pack folder stay. You can download them again any time.", who, ok); return;
 #ifdef __ANDROID__
     case IT_STORAGE: snprintf(msg, n, "%s%s twice to move the game files and the hi-res textures to %s. The game starts again and moves them: a few minutes. Your saves and settings stay in built-in storage.",
                               who, ok, port_storage_big()[0] ? "built-in storage" : "the SD card"); return;
@@ -955,11 +1002,19 @@ static void settings_hint(char *msg, size_t n)
             snprintf(msg, n, "Online, a PC that cannot hold 60 frames a second slows both players down. With this on, the game turns the "
                      "picture down a step at a time until it does, online only. Your own settings are kept.");
         return;
+    case IT_CPAGE:
+        snprintf(msg, n, "Which controls to set. AC-ISM and EO-ISM are the two kinds of control you choose for a fight, each with its own buttons. The sticks, the D-pad and {START} are the same everywhere.");
+        return;
+    case IT_ICONS:
+        snprintf(msg, n, "The buttons shown in the game and in this menu. Auto follows the controller or the keyboard you are using. Or choose one to keep.");
+        return;
     case IT_SWAP:
         snprintf(msg, n, "For a controller whose buttons are the other way round: A and B (bottom and right) trade places, and/or X and Y (left "
                  "and top), everywhere: in the game and in this menu.");
         return;
-    case IT_BDEF: snprintf(msg, n, "Puts the game's own buttons back: {X} {Y} {RT} the punches, {A} {B} {LT} the kicks, {BACK} the taunt."); return;
+    case IT_BDEF:
+        if (s_cpage) { snprintf(msg, n, s_cpage == 1 ? "Puts EO-ISM's own buttons back." : "Puts {START}, the D-pad and the sticks back to what they were."); return; }
+        snprintf(msg, n, "Puts the game's own buttons back: {X} {Y} and {RB} or {RT} the punches, {A} {B} and {LB} or {LT} the kicks, {BACK} the taunt."); return;
     case IT_KDEF: snprintf(msg, n, "Puts every key back to the one the game came with."); return;
     case IT_DELAY:
         snprintf(msg, n, "Frames between pressing a button and the move, in an online match. Auto picks it from the ping and keeps adjusting. "
@@ -1038,7 +1093,7 @@ static void draw_settings(void)
             Hit *h;
             int it = rows[k];
             if (is_section_row(it)) {               /* a heading over the settings under it */
-                if (k > 0) y += rp / 4;
+                if (k > 0 && n - 2 < LAYOUT_ROWS) y += rp / 4;
                 SetRect(&row, x0, y, x1, y + ui_px(&f, ROW_PITCH - 4));
                 ui_section(c.mdc, &f, &row, SET_LABEL[it]);
                 y += rp; lines++;
@@ -1100,12 +1155,12 @@ static void draw_settings(void)
             }
             SetRect(&row, x0, y, x1, y + ui_px(&f, ROW_PITCH - 4));
             y += rp; lines++;
-            { char lab[96]; const char *label = is_btn_row(it) ? "" : SET_LABEL[it];
+            { char lab[96]; const char *label = SET_LABEL[it][0] == '{' ? "" : SET_LABEL[it];
             if (is_rep_row(it)) { rep_label(lab, sizeof lab, rep_at(it)); label = lab; ui_value_pct = it == s_sel ? 34 : 4; }
             ui_option_row(c.mdc, &f, &row, label, it == IT_MUSIC || it == IT_SFX ? "" : set_text(it), it == s_sel,
                           it == s_hover && it != s_sel, row_disabled(it), !is_text_row(it) && !is_key_row(it) && (!is_rep_row(it) || it == s_sel), &h->l, &h->rr); ui_value_pct = 48; }
             h->r = row; h->it = it;
-            if (is_btn_row(it)) {                   /* the button as the pad shows it */
+            if (SET_LABEL[it][0] == '{') {             /* the button as the pad shows it */
                 RECT v;
                 SetRect(&v, row.left + ui_px(&f, 20), row.top, h->l.left, row.bottom);
                 ui_prompt_text(c.mdc, &f, f.body, UI_WHITE, &v, SET_LABEL[it], DT_LEFT | DT_VCENTER, cvs2_prompt_pad_style());
@@ -1129,9 +1184,16 @@ static void draw_settings(void)
         int in = ui_px(&f, 14), kb = cvs2_prompt_style() == PR_KEYS, rad = ui_px(&f, 56);
         SetRect(&p, x1 + ui_px(&f, 16), ry0, dx + dw - ui_px(&f, SET_MARGIN), ry0 + LAYOUT_ROWS * rp - ui_px(&f, 4));
         ui_panel(c.mdc, &f, &p);
-        ui_emblem(c.mdc, (p.left + p.right) / 2, p.bottom - rad * 3 / 2, rad);
+        if (s_tab == TAB_CONTROLS) {                 /* the controller, the chosen button lit */
+            char b[16] = "";
+            static const char *const MORE[6] = { "UP", "DOWN", "LEFT", "RIGHT", "LS", "RS" };
+            if (s_sel >= IT_MAP0 + MAP_NAV + 1 && s_sel <= IT_MAP_LAST) snprintf(b, sizeof b, "%s", MORE[s_sel - IT_MAP0 - MAP_NAV - 1]);
+            else if (SET_LABEL[s_sel][0] == '{') { snprintf(b, sizeof b, "%s", SET_LABEL[s_sel] + 1); b[strcspn(b, "}")] = 0; }
+            ui_pad_art(c.mdc, (p.left + p.right) / 2, p.bottom - (p.right - p.left) * 37 / 100, (p.right - p.left) * 47 / 100, cvs2_prompt_pad_style(), cvs2_prompt_model(), b);
+        } else if (s_tab == TAB_KEYS) ui_keys_art(c.mdc, (p.left + p.right) / 2, p.bottom - (p.right - p.left) * 25 / 100, (p.right - p.left) * 47 / 100, is_key_row(s_sel) ? cvs2_key(KEY_ROW[s_sel - IT_KEY0]) : 0);
+        else ui_emblem(c.mdc, (p.left + p.right) / 2, p.bottom - rad * 3 / 2, rad);
         SetRect(&t, p.left + in, p.top + ui_px(&f, 14), p.right - in, p.top + ui_px(&f, 48));
-        snprintf(name, sizeof name, "%s", is_btn_row(s_sel) ? "Button Config" : is_key_row(s_sel) ? "Keyboard" : is_rep_row(s_sel) ? "Replay" : is_srv_row(s_sel) ? "Server" : SET_LABEL[s_sel]);
+        snprintf(name, sizeof name, "%s", is_btn_row(s_sel) || is_map_row(s_sel) ? "Button Config" : is_key_row(s_sel) ? "Keyboard" : is_rep_row(s_sel) ? "Replay" : is_srv_row(s_sel) ? "Server" : SET_LABEL[s_sel]);
         CharUpperA(name);
         ui_title_text(c.mdc, ui_text_w(c.mdc, f.art, name) <= t.right - t.left ? f.art : f.head, &t, name, DT_CENTER, max(1, ui_px(&f, 1)));
         t.top = t.bottom + ui_px(&f, 8); t.bottom = p.bottom - ui_px(&f, 8);
@@ -1448,6 +1510,14 @@ static void tex_toggle(void)
     fprintf(stderr, "[TEXTURES] download %s from the F1 menu\n", run ? "stopping" : "started");
 }
 
+static DWORD WINAPI tex_remove_job(LPVOID u) { int r = tj_remove(); (void)u; fprintf(stderr, "[TEXTURES] removed: %d files\n", r); InterlockedExchange(&s_tex_removing, r < 0 ? 3 : 2); return 0; }
+static void tex_remove(void)
+{
+    HANDLE t;
+    s_tex_removing = 1; cvs2_ini_put_str("display", "textures_auto", "0");
+    if ((t = CreateThread(NULL, 0, tex_remove_job, NULL, 0, NULL)) != NULL) CloseHandle(t); else s_tex_removing = 0;
+}
+
 /* Enter, A or a click on the value: a setting moves on, a button-like line acts. */
 static int enter_dir(int i) { return set_count(i) && !is_rep_row(i) ? +1 : 0; }
 
@@ -1471,6 +1541,8 @@ static void settings_change(int i, int dir)
     } else if (i == IT_STORAGE) {
         if (dir == 0) { if (!s_start_armed) s_start_armed = 1; else { port_storage_ask_move(); net_restart(0); } }
 #endif
+    } else if (i == IT_TEXDEL) {
+        if (dir == 0 && !s_tex_removing) { if (!s_start_armed) s_start_armed = 1; else { s_start_armed = 0; tex_remove(); } }
     } else if (i == IT_HIRES && !n) {               /* no pack: its download starts or stops */
         if (dir == 0) tex_toggle();
     } else if (i == IT_LIVESET) {
@@ -1496,9 +1568,10 @@ static void settings_change(int i, int dir)
     } else if (is_key_row(i)) {                            /* Enter or a click: wait for the key */
         if (dir == 0) { s_capture = s_capture == i ? -1 : i; s_capture_t = GetTickCount(); }
     } else if (i == IT_BDEF) {
-        uint8_t c[CVS2_BUTTONS];
-        cvs2_buttons_default(c);
-        if (dir == 0) cvs2_buttons_set(c);
+        uint8_t c[CVS2_PAD];
+        cvs2_pad_default(c);
+        if (dir) return;
+        if (!s_cpage) cvs2_pad_set(c); else if (s_cpage == 1) cvs2_map_default(MAP_EO, CVS2_PAD); else { cvs2_map_default(MAP_NAV, 7); cvs2_face_swap_set(0); }
     } else if (i == IT_KDEF) {
         if (dir == 0) cvs2_keys_default();
     } else if (i == IT_NSTART) {
@@ -1942,17 +2015,24 @@ static void note_tick(void)
     strcpy(last, key);
 }
 
-/* The hi-res textures' download (installer/texture_job.c, port/src/texture_job_posix.c). Windows' Setup brings them; on Linux and
- * Android, which have none, the first start does it, unless the player stopped it before. It waits while a match is on. */
+/* The hi-res textures' download (installer/texture_job.c, port/src/texture_job_posix.c). Only the player starts it, here or in Windows'
+ * Setup. On Linux and Android one that was started and not finished goes on at the next start. It waits while a match is on. */
 static void tex_tick(void)
 {
     static int last = TJ_IDLE, held, looked, own;
     static DWORD drawn, t0;
     int st = tj_state();
+    if (s_tex_removing > 1) {
+        note(s_tex_removing == 2 ? "The hi-res textures are removed. The game's own pictures show from the next screen on." : "Some of the hi-res textures could not be removed. Try again after a restart.");
+        cvs2_pack_rescan(); last = TJ_IDLE; s_tex_removing = 0; s_tex_at = 0;
+        if (s_active && s_settings) draw();
+        return;
+    }
+    if (s_tex_removing) return;
     if (st != last) {
         char line[220]; tj_text(line, sizeof line);
         fprintf(stderr, "[TEXTURES] %s\n", line);
-        last = st;
+        last = st; s_tex_at = 0;
         if (st == TJ_DONE) { cvs2_pack_rescan(); cvs2_ini_put_str("display", "textures_auto", "0"); note("The hi-res textures are installed. They show from the next screen on."); }
         else if (st == TJ_FAILED && !own) note("The hi-res textures could not be downloaded. The settings menu, VIDEO, says why.");
         if (s_active && s_settings) draw();
@@ -1971,21 +2051,21 @@ static void tex_tick(void)
         if (want < 0) want = 0;
 #else
         extern int port_pack_ours(void);
-        if (want < 0) want = !getenv("RECOMP_HEADLESS") && cvs2_ini_int("display", "textures_auto", 1);
+        if (want < 0) want = !getenv("RECOMP_HEADLESS") && cvs2_ini_int("display", "textures_auto", 0);
         if (!port_pack_ours()) want = 0;
 #endif
         if (want <= 0 || !s_hires || cvs2_pack_count()) return;
 #ifdef __ANDROID__
-        if (!port_android_unmetered()) { note("Hi-res textures: MENU, then VIDEO, downloads them. Best on Wi-Fi."); return; }
+        if (!port_android_unmetered()) { note("Hi-res textures: MENU, then VIDEO, goes on with the download. Best on Wi-Fi."); return; }
 #endif
         own = 1;
         tj_start();
         if (tj_state() == TJ_RUNNING) {
             char t[160];
 #ifdef __ANDROID__
-            snprintf(t, sizeof t, "Downloading the hi-res textures (%d MB) while you play. MENU, then VIDEO, stops it.", tj_mb());
+            snprintf(t, sizeof t, "Going on with the hi-res textures (%d MB) while you play. MENU, then VIDEO, stops it.", tj_mb());
 #else
-            snprintf(t, sizeof t, "Downloading the hi-res textures (%d MB) while you play. F1, then VIDEO, stops it.", tj_mb());
+            snprintf(t, sizeof t, "Going on with the hi-res textures (%d MB) while you play. F1, then VIDEO, stops it.", tj_mb());
 #endif
             note(t);
         }
@@ -2022,8 +2102,8 @@ static void tick(void)
 #ifdef __ANDROID__
         folder_tick();
 #endif
-        if (s_active && cvs2_prompt_style() * 8 + cvs2_prompt_pad_style() != drawn_style) {   /* another device: redraw */
-            drawn_style = cvs2_prompt_style() * 8 + cvs2_prompt_pad_style();
+        if (s_active && cvs2_prompt_style() * 16 + cvs2_prompt_pad_style() * 2 + cvs2_prompt_model() != drawn_style) {   /* another device: redraw */
+            drawn_style = cvs2_prompt_style() * 16 + cvs2_prompt_pad_style() * 2 + cvs2_prompt_model();
             draw();
         }
         if (!s_active || !game || IsIconic(game))

@@ -16,9 +16,9 @@ The other regions' discs are refused with a message.
 - **Android 10 or later (64-bit ARM).** Open `CvS2-Recomp-<version>-Android.apk`, allow the install, start it and choose the disc image.
 
 **Hi-res textures** (menus, portraits, stages and effects) are a download of their own: 442 MB for Windows and Linux, 366 MB for Android.
-Setup on Windows gets them unless you untick it. On Linux, and on Android over Wi-Fi, the game gets them by itself after its first start,
-while you play. F1 > VIDEO > Hi-res textures starts or stops the download anywhere (the Windows ZIP too), and what has come so far is kept.
-About 1.3 GB must be free while they install.
+Nothing downloads them by itself: choose F1 > VIDEO > Hi-res textures in the game (MENU on Android), or tick them in Setup on Windows. They
+come while you play, and the same line stops the download; what has come so far is kept. About 1.3 GB must be free while they install.
+**Remove textures**, a button under the lines, deletes them again and frees the space.
 
 **SD card** (Android). With a card in the device, the first start asks where the game files go, and MENU > GAME > Move to SD card moves them and
 the hi-res textures there or back. Every file is checked before the original is deleted. Saves and settings always stay in the device.
@@ -38,8 +38,20 @@ Xbox, PlayStation, Switch Pro and most other controllers work as they are. In a 
 | A, B, LB or LT | light, medium, heavy kick | Z, X, E or 1 |
 | Start, Back | start, taunt | Enter, Backspace |
 
-Change the buttons in the settings menu: CONTROLS for the game's Button Config, KEYS for the keyboard. On a touch screen the stick and
-buttons are on the screen, and disappear while you play with a controller.
+**Change any of it** in the settings menu, CONTROLS. "Controls for" has three pages:
+
+- **AC-ISM**: every button by itself, RB and RT, LB and LT, Back and both stick clicks too. Two buttons may do the same.
+- **EO-ISM**: the same buttons, with punches and kicks (fixed or by pressure), the roll, the taunt and the eight special moves to choose from.
+- **Sticks and D-pad**: what Start, the D-pad and the two sticks do, everywhere in the game. "Swap buttons" is here as well.
+
+The settings menu itself keeps its own controls, so that a change can always be undone; "Default buttons" puts the page back. KEYS has the keyboard.
+
+**Button icons** (CONTROLS): the game and its menus show the buttons of the controller or keyboard you are using, Xbox, PlayStation or Nintendo.
+Auto follows what you pick up; or keep one kind for good.
+
+On a touch screen the stick and buttons are on the screen, and disappear while you play with a controller. MENU > GAME > **Edit touch controls**
+moves, sizes, removes and adds them, with a page for AC-ISM and one for EO-ISM. On EO-ISM's the arrows with a + are single special moves: add the ones
+you use as buttons, and remove the special moves' stick if you don't need it. Upright and sideways are arranged apart.
 
 Before a fight the game asks for **EO-ISM** or **AC-ISM**. AC-ISM is the six buttons above. EO-ISM is the Xbox version's easy way to play:
 the left stick or the D-pad moves, RT punches, LT kicks, and how far you press them gives light, medium or heavy. The right stick does the
@@ -61,7 +73,7 @@ stick for the special moves and ROLL above them. For the six buttons, pick AC-IS
   damage and life changes of EO are undone. On: the Xbox game's own rules.
 - **Unlock everything** (GAME): Shin Akuma, God Rugal, every stage and Groove Edit.
 - **Render Scale, Upscaling, Sprite filter** (VIDEO): sharper pictures. Start with Original if a phone or an old PC is slow.
-- **Hi-res textures** (VIDEO): downloads them, then switches them on and off.
+- **Hi-res textures** (VIDEO): downloads them, then switches them on and off. **Remove textures** deletes them.
 - **Border** (VIDEO): the picture beside the 4:3 game. Your own pictures go in the `borders` folder.
 - **Save every match** (REPLAYS): each VS Mode match is kept and can be watched again.
 

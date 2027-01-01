@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "cvs2_icons.h"
 
 const char *cvs2_data_dir(void)
 {
@@ -25,13 +24,4 @@ const char *cvs2_data_dir(void)
         CreateDirectoryA(dir, NULL);
     }
     return dir;
-}
-
-
-
-const uint32_t *cvs2_icons_for(const Nv2aBatch *b, const uint8_t *mem, unsigned frame, unsigned *serial,
-                               float *du, float *dv, float *scale)
-{
-    (void)b; (void)mem; (void)frame; (void)serial; (void)du; (void)dv; (void)scale;
-    return NULL;
 }

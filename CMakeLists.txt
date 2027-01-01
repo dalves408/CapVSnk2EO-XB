@@ -71,7 +71,7 @@ foreach(R ${CVS2_REGIONS})
     set(T cvs2_${R})
     add_executable(${T} WIN32 src/cvs2.rc src/main.c src/recomp_manual.c src/gpu_backend.c src/sprite_filter.c src/cvs2_diag.c src/cvs2_probe.c
         src/cvs2_host.c src/cvs2_firstrun.c src/cvs2_bot.c src/cvs2_bot_moves.c src/cvs2_pictures.c src/cvs2_frame.c src/cvs2_netplay.c src/cvs2_replay.c src/cvs2_rules.c src/cvs2_unlock.c src/cvs2_live.c src/cvs2_account.c
-        src/cvs2_settings.c src/cvs2_overlay.c src/cvs2_ui.c src/cvs2_prompt.c src/cvs2_borders.c src/cvs2_room.c src/cvs2_panel.c src/cvs2_find.c src/cvs2_phone.c src/cvs2_firewall.c src/cvs2_art.c installer/texture_job.c ${PHONE_CHAT_H} ${GEN_SRC})
+        src/cvs2_settings.c src/cvs2_overlay.c src/cvs2_ui.c src/cvs2_icons.c src/cvs2_prompt.c src/cvs2_borders.c src/cvs2_room.c src/cvs2_panel.c src/cvs2_find.c src/cvs2_phone.c src/cvs2_firewall.c src/cvs2_art.c installer/texture_job.c ${PHONE_CHAT_H} ${GEN_SRC})
     add_dependencies(${T} core_math_objs cvs2_phone_page cvs2_sync)
     target_include_directories(${T} PRIVATE src installer ${CMAKE_CURRENT_BINARY_DIR}/generated ${GEN} ${XBOXRECOMP_DIR}/templates/runtime ${XBOXRECOMP_DIR}/include ${XBOXRECOMP_DIR}/src)
     set_property(SOURCE ${GEN_SRC} APPEND PROPERTY COMPILE_OPTIONS /FI${CMAKE_CURRENT_SOURCE_DIR}/src/cvs2_math.h)

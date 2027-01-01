@@ -644,7 +644,7 @@ static void script_keys(void)
     SDL_PushEvent(&last); up = SDL_GetTicks() + 80;
 }
 
-/* CVS2_FINGERS=<file> (tests): "<finger 0-3> <control, as touch.c numbers them> <x> <y>" a line, the last two in halves of its size from its middle. */
+/* CVS2_FINGERS=<file> (tests): "<finger 0-3> <control, as touch.c numbers them> <x> <y>" a line, the last two in halves of its size from its middle; control 900 opens the editor, whose own are 100 and up. */
 static void script_fingers(void)
 {
     static const char *f = (const char *)1; static struct { int on; float x, y; } was[4]; FILE *h; int id, k, W, H, i, now[4] = { 0 }; float dx, dy;
@@ -653,6 +653,7 @@ static void script_fingers(void)
     SDL_GetWindowSizeInPixels(s_win, &W, &H);
     while (fscanf(h, "%d %d %f %f", &id, &k, &dx, &dy) == 4) {
         SDL_Event e; SDL_Rect r;
+        if (k == 900) { if (!port_touch_editing()) port_touch_edit(); continue; }       /* the editor, which only Android's menu opens */
         if (id < 0 || id > 3 || !port_touch_where(k, &r)) continue;
         memset(&e, 0, sizeof e); e.tfinger.fingerID = (SDL_FingerID)(id + 1);
         e.tfinger.x = ((float)r.x + (float)r.w * (0.5f + dx / 2)) / (float)W; e.tfinger.y = ((float)r.y + (float)r.h * (0.5f + dy / 2)) / (float)H;

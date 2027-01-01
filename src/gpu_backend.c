@@ -1345,7 +1345,7 @@ static void gb_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         if (isrv) {
             Nv2aVertex q[3] = { v[0], v[1], v[2] };
             int qi;
-            for (qi = 0; qi < 3; qi++) { q[qi].u = (q[qi].u - du) * dk; q[qi].v = (q[qi].v - dv) * dk; }
+            for (qi = 0; qi < 3; qi++) cvs2_icons_vertex(&q[qi], du, dv, dk);
             dst[kept] = q[0]; dst[kept + 1] = q[1]; dst[kept + 2] = q[2];
         } else { dst[kept] = v[0]; dst[kept + 1] = v[1]; dst[kept + 2] = v[2]; }
         kept += 3;

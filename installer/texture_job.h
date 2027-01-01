@@ -15,6 +15,10 @@ int tj_state(void);
 void tj_text(char *out, size_t n);
 /* The same while it runs, short: "Downloading 42%", "Checking 80%", "Unpacking 61%", "Installing". */
 void tj_short(char *out, size_t n);
+/* Something of the pack is here: 1 installed, 2 part of a download. */
+int tj_here(void);
+/* Takes the installed pack and what was downloaded away again (texture_remove.h). Returns how many files went, -1: some could not be deleted. */
+int tj_remove(void);
 /* The download's size in MB. */
 int tj_mb(void);
 /* 0..1000, or -1 while there is no measure. */

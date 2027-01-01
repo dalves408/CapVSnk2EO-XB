@@ -56,7 +56,7 @@ Everyone in a match needs the same version of the game.
 <a id="a-sharper-picture"></a>
 <img src="resources/readme/h_picture.jpg" alt="A sharper picture" width="100%">
 
-**Hi-res textures** for the menus, portraits, stages and effects. The game or its Setup downloads and installs them, and one switch turns them off.
+**Hi-res textures** for the menus, portraits, stages and effects. Choose them in the settings menu or in Setup; one switch turns them off, one line removes them.
 
 <img src="resources/readme/textures.jpg" alt="The character select with the original textures and with the hi-res pack" width="100%">
 

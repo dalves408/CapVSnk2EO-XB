@@ -185,15 +185,17 @@ int sdl3pad_get_type(DWORD port)
         switch (SDL_GetGamepadType(s_pad[port])) {
         case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4:  t = 2; break;   /* XBOX_PAD_PS4 */
         case SDL_GAMEPAD_TYPE_PS5:                              t = 3; break;   /* XBOX_PAD_PS5 */
-        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+        case SDL_GAMEPAD_TYPE_XBOX360:                          t = (retro_style(s_pad[port]) ? 5 : 1) | 16; break;   /* bit 4: the older kind (xbox_InputHostModel) */
         case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
         case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:                  t = 4 | 16; break;       /* and Joy-Cons */
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
         case SDL_GAMEPAD_TYPE_GAMECUBE:                         t = 4; break;   /* XBOX_PAD_NINTENDO */
         default:                                                t = retro_style(s_pad[port]) ? 5 : 1; break;   /* XBOX_PAD_XBOX: Xbox, and the rest */
         }
     } else if (!port && s_touch)
         t = 1;
+    if (!port && s_touch) t |= 32;                      /* the controls on the screen are in use (xbox_InputHostTouch) */
     ReleaseSRWLockExclusive(&s_lock);
     return t;
 }

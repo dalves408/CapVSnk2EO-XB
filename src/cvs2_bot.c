@@ -451,6 +451,19 @@ int cvs2_eo_fight(void)
     if (!s_ism_at || (int32_t)(GetTickCount() - s_ism_at) > 300) return 0;      /* signed: the mark is odd, so it can be a millisecond ahead */
     return s_ism[me] == 2 ? 3 : seat < 0 && (s_ism[0] == 2 || s_ism[1] == 2);
 }
+/* This player fights with AC-ISM now, and no pause menu is up: the buttons are Button Config's (cvs2_settings.c). */
+static int fight_ism(int want)
+{
+    extern int cvs2_net_seat(void);
+    int seat = cvs2_net_seat(), me = seat == 0 || seat == 1 ? seat : !s_ism[0];
+    if (!s_ism_at || (int32_t)(GetTickCount() - s_ism_at) > 300) return 0;
+#ifdef CVS2_NET_HOOKS
+    if (GP(0x5DD460u)[0] == 1 || GP(0x5DD460u)[0] == 2) return 0;
+#endif
+    return s_ism[me] == want;
+}
+int cvs2_ac_fight(void) { return fight_ism(1); }
+int cvs2_eo_mine(void) { return fight_ism(2); }
 void cvs2_bot_pre(uint32_t w)
 {
     int side = *GP(w + F_SIDE) & 1; Bot *b = &s_bot[side]; uint8_t *f = GP(w); uint16_t in; int play;

@@ -740,10 +740,10 @@ static void g_draw(const Nv2aSurface *s, const Nv2aBatch *b)
         textured = tex != s_white;
         flags = (s_noalpha ? 1u : 0u) | ((b->texture->use_mask & 1) ? 0u : 2u) | ((b->texture->use_mask & 2) ? 0u : 4u);
         tw = (float)b->texture->width; th = (float)b->texture->height;
-        if (b->texture->color == 0x0B && b->texture->width >= 256 && (itex = icons_tex(b, &du, &dv, &dk)) != NULL) {
+        if ((b->texture->color == 0x06 || b->texture->color == 0x0B) && b->texture->width == 256 && (itex = icons_tex(b, &du, &dv, &dk)) != NULL) {
             tex = itex;
             tw = ICONS_TW; th = ICONS_TH;
-            for (i = 0; i < kept; i++) { d[i].u = (d[i].u - du) * dk; d[i].v = (d[i].v - dv) * dk; }
+            for (i = 0; i < kept; i++) cvs2_icons_vertex(&d[i], du, dv, dk);
             smp = get_sampler(b->texture->filter, 3, 3);
         }
     } else smp = get_sampler(0, 3, 3);

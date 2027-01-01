@@ -57,7 +57,7 @@ target_include_directories(game_code PRIVATE include ${SRC} ${CVS2_ROOT}/src/gen
 
 set(CVS2_SOURCES
     ${SRC}/cvs2_host.c ${SRC}/cvs2_bot.c ${SRC}/cvs2_bot_moves.c ${SRC}/cvs2_pictures.c ${SRC}/cvs2_frame.c ${SRC}/cvs2_netplay.c
-    ${SRC}/cvs2_replay.c ${SRC}/cvs2_rules.c ${SRC}/cvs2_live.c ${SRC}/cvs2_account.c ${SRC}/cvs2_unlock.c ${SRC}/cvs2_settings.c ${SRC}/cvs2_overlay.c ${SRC}/cvs2_ui.c ${SRC}/cvs2_prompt.c
+    ${SRC}/cvs2_replay.c ${SRC}/cvs2_rules.c ${SRC}/cvs2_live.c ${SRC}/cvs2_account.c ${SRC}/cvs2_unlock.c ${SRC}/cvs2_settings.c ${SRC}/cvs2_overlay.c ${SRC}/cvs2_ui.c ${SRC}/cvs2_icons.c ${SRC}/cvs2_prompt.c
     ${SRC}/cvs2_borders.c ${SRC}/cvs2_room.c ${SRC}/cvs2_panel.c ${SRC}/cvs2_find.c ${SRC}/cvs2_phone.c ${SRC}/cvs2_art.c
     src/main_posix.c src/win_extra.c src/render_null.c src/render_gpu.c src/sprite_filter_gpu.c src/pack.c src/window.c src/stubs.c
     src/gdi.c src/user.c src/wide.c src/proc.c src/share.c src/picture.c src/firstrun_posix.c src/storage.c src/texture_job_posix.c src/diag_posix.c src/touch.c)

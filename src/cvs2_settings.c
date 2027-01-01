@@ -9,6 +9,9 @@
  * Button Config: eight words for each controller at CVS2_SAVED + 0x20, the number of an action for each button (the
  * game's table of what they press is at 0x318EF8, USA): X, Y, right trigger or white, A, B, left trigger or black, Back, and
  * Back a second time, which adds to the first. Only fights in AC-ISM use it: EO-ISM has buttons of its own.
+ * The game reads RB (white) and RT as one button, and LB (black) and LT. Where the player gives them different actions, the game's
+ * config is its defaults and pad_filter turns what is pressed into the buttons that do it, before the game (and the other PC of an
+ * online match, which needs to know nothing of it) sees them: any action is one of those buttons, or several at once.
  * What the player chose is put back each time the game sets its settings up or loads them, and a change made in the
  * game's own screen is taken over when the game saves. */
 #include <windows.h>
@@ -92,13 +95,14 @@ const char *const cvs2_action_name[CVS2_ACTIONS] = { "Light Punch", "Medium Punc
     "All Punches", "All Kicks", "LP + LK", "MP + MK", "HP + HK", "Taunt", "None" };
 static const uint8_t DEF[CVS2_BUTTONS] = { 0, 1, 2, 3, 4, 5, 11, 12 };
 static uint8_t s_mine[CVS2_BUTTONS]; static int s_own, s_ready;
+static uint8_t s_pad[CVS2_PAD]; static volatile int s_split;                  /* RB and RT, or LB and LT, do different things: s_pad has them */
 extern int cvs2_net_shared(void), cvs2_net_watching(void);
 extern int cvs2_net_config(int seat, uint8_t out[CVS2_BUTTONS]);              /* a session: that player's own; 0: not in one */
 extern int cvs2_net_seat(void);                                               /* this PC's player in a session, else -1 */
 
-static int parse(const char *t, uint8_t *c)
+static int parse(const char *t, uint8_t *c, int n)
 {
-    for (int i = 0; i < CVS2_BUTTONS; i++) { char *e; long v = strtol(t, &e, 10); if (e == t || v < 0 || v >= CVS2_ACTIONS) return 0; c[i] = (uint8_t)v; t = *e ? e + 1 : e; }
+    for (int i = 0; i < n; i++) { char *e; long v = strtol(t, &e, 10); if (e == t || v < 0 || v >= CVS2_ACTIONS) return 0; c[i] = (uint8_t)v; t = *e ? e + 1 : e; }
     return 1;
 }
 static void put_config(int pad, const uint8_t *c) { for (int i = 0; i < CVS2_BUTTONS; i++) G16(CONFIG(pad) + 2 * i) = c[i]; }
@@ -154,6 +158,7 @@ void cvs2_buttons_from_server(const char *hex, long long t)
 static void keep_at(const uint8_t *c, long long when)
 {
     char t[64]; int n = 0;
+    if (s_split && memcmp(s_mine, c, CVS2_BUTTONS)) { s_split = 0; cvs2_ini_put_str("input", "pad", NULL); }     /* chosen in the game's own screen or on another PC */
     memcpy(s_mine, c, CVS2_BUTTONS); s_own = 1;
     for (int i = 0; i < CVS2_BUTTONS; i++) n += snprintf(t + n, sizeof t - n, i ? ",%d" : "%d", c[i]);
     cvs2_ini_put_str("input", "buttons", t);
@@ -164,6 +169,136 @@ void cvs2_buttons_set(const uint8_t *c)
     keep(c);
     if (s_ready && !cvs2_net_shared()) put_config(0, c);                     /* in a session the other PC would not know: from the next one on */
 }
+/* ---- the pad's buttons one by one ---- */
+static const uint16_t ACT[CVS2_ACTIONS] = { 0x100, 0x200, 0x400, 0x10, 0x20, 0x40, 0x700, 0x70, 0x110, 0x220, 0x440, 0x8010, 0 };   /* the game's table */
+static const uint8_t PAD_SLOT[CVS2_PAD] = { 0, 1, 2, 2, 3, 4, 5, 5, 6, 0, 0 };     /* the last two, the sticks' clicks, have none in the game */
+#define NONE (CVS2_ACTIONS - 1)
+static int pad_game(const uint8_t *a, uint8_t *g)                             /* the game's config for them; 1: pad_filter does the rest */
+{
+    memcpy(g, DEF, CVS2_BUTTONS);
+    if (a[2] != a[3] || a[6] != a[7] || a[9] != NONE || a[10] != NONE) return 1;
+    for (int i = 0; i < 9; i++) g[PAD_SLOT[i]] = a[i];
+    return 0;
+}
+void cvs2_pad_mine(uint8_t *a)
+{
+    uint8_t g[CVS2_BUTTONS];
+    if (s_split) { memcpy(a, s_pad, CVS2_PAD); return; }
+    cvs2_buttons_mine(g);
+    for (int i = 0; i < CVS2_PAD; i++) a[i] = i < 9 ? g[PAD_SLOT[i]] : NONE;
+}
+void cvs2_pad_default(uint8_t *a) { for (int i = 0; i < CVS2_PAD; i++) a[i] = i < 9 ? DEF[PAD_SLOT[i]] : NONE; }
+void cvs2_pad_set(const uint8_t *a)
+{
+    uint8_t g[CVS2_BUTTONS]; int split = pad_game(a, g);
+    s_split = 0;
+    cvs2_buttons_set(g);
+    if (split) {
+        char t[64]; int n = 0;
+        memcpy(s_pad, a, CVS2_PAD);
+        for (int i = 0; i < CVS2_PAD; i++) n += snprintf(t + n, sizeof t - n, i ? ",%d" : "%d", a[i]);
+        cvs2_ini_put_str("input", "pad", t); s_split = 1;
+    } else cvs2_ini_put_str("input", "pad", NULL);
+}
+/* ---- the rest of the pad: EO-ISM's buttons, START, the d-pad, the sticks ---- */
+/* EO-ISM takes punches from RT and kicks from LT by how far they are pressed (from 64 light, 128 medium, 230 heavy), the roll from X and
+ * the special moves from the right stick, eight ways. */
+const char *const cvs2_eo_name[CVS2_EO_ACTIONS] = { "None", "Light Punch", "Medium Punch", "Heavy Punch", "Punch by pressure", "Light Kick", "Medium Kick", "Heavy Kick", "Kick by pressure",
+    "Roll", "Taunt", "Special: up", "Special: up-right", "Special: right", "Special: down-right", "Special: down", "Special: down-left", "Special: left", "Special: up-left" };
+static const uint8_t MAP_DEF[CVS2_MAP] = { 9, 0, 0, 4, 0, 0, 0, 8, 10, 0, 0, 0, 2, 3, 4, 5, 0, 1 };
+static volatile uint8_t s_map[CVS2_MAP] = { 9, 0, 0, 4, 0, 0, 0, 8, 10, 0, 0, 0, 2, 3, 4, 5, 0, 1 }; static volatile int s_map_eo, s_map_nav;
+int cvs2_map(int i) { return s_map[i]; }
+int cvs2_map_count(int i) { return i < MAP_NAV ? CVS2_EO_ACTIONS : i < MAP_STICK ? 7 : 4; }
+static void map_look(void)
+{
+    int i, eo = 0, nav = 0;
+    for (i = 0; i < CVS2_MAP; i++) if (s_map[i] != MAP_DEF[i]) { if (i < MAP_NAV) eo = 1; else nav = 1; }
+    s_map_eo = eo; s_map_nav = nav;
+}
+static void map_keep(void)
+{
+    char t[96]; int n = 0, i;
+    map_look();
+    for (i = 0; i < CVS2_MAP; i++) n += snprintf(t + n, sizeof t - n, i ? ",%d" : "%d", s_map[i]);
+    cvs2_ini_put_str("input", "pad_map", s_map_eo || s_map_nav ? t : NULL);
+}
+void cvs2_map_set(int i, int v) { s_map[i] = (uint8_t)v; map_keep(); }
+void cvs2_map_default(int first, int n) { for (; n-- > 0; first++) s_map[first] = MAP_DEF[first]; map_keep(); }
+static void map_load(void)
+{
+    char t[96]; uint8_t m[CVS2_MAP]; const char *p = t; int i;
+    cvs2_ini_str("input", "pad_map", "", t, sizeof t);
+    for (i = 0; i < CVS2_MAP; i++) { char *e; long v = strtol(p, &e, 10); if (e == p || v < 0 || v >= cvs2_map_count(i)) return; m[i] = (uint8_t)v; p = *e ? e + 1 : e; }
+    for (i = 0; i < CVS2_MAP; i++) s_map[i] = m[i];
+    map_look();
+}
+static const uint8_t FROM[8] = { XBOX_BUTTON_X, XBOX_BUTTON_Y, XBOX_BUTTON_WHITE, XBOX_BUTTON_RTRIGGER, XBOX_BUTTON_A, XBOX_BUTTON_B, XBOX_BUTTON_BLACK, XBOX_BUTTON_LTRIGGER };
+static const uint8_t TO[6] = { XBOX_BUTTON_X, XBOX_BUTTON_Y, XBOX_BUTTON_RTRIGGER, XBOX_BUTTON_A, XBOX_BUTTON_B, XBOX_BUTTON_LTRIGGER };
+#define CLICKS (XBOX_GAMEPAD_BACK | XBOX_GAMEPAD_LEFT_THUMB | XBOX_GAMEPAD_RIGHT_THUMB)
+static void buttons_down(const XBOX_GAMEPAD *g, int *down)
+{
+    for (int i = 0; i < 8; i++) down[i] = g->bAnalogButtons[FROM[i]] >= 0x30;
+    down[8] = !!(g->wButtons & XBOX_GAMEPAD_BACK); down[9] = !!(g->wButtons & XBOX_GAMEPAD_LEFT_THUMB); down[10] = !!(g->wButtons & XBOX_GAMEPAD_RIGHT_THUMB);
+}
+static void nav_filter(XBOX_GAMEPAD *g)
+{
+    static const WORD B[7] = { XBOX_GAMEPAD_START, XBOX_GAMEPAD_BACK, XBOX_GAMEPAD_DPAD_UP, XBOX_GAMEPAD_DPAD_DOWN, XBOX_GAMEPAD_DPAD_LEFT, XBOX_GAMEPAD_DPAD_RIGHT, 0 };
+    static const WORD SRC[5] = { XBOX_GAMEPAD_START, XBOX_GAMEPAD_DPAD_UP, XBOX_GAMEPAD_DPAD_DOWN, XBOX_GAMEPAD_DPAD_LEFT, XBOX_GAMEPAD_DPAD_RIGHT };
+    SHORT x[2] = { g->sThumbLX, g->sThumbRX }, y[2] = { g->sThumbLY, g->sThumbRY }, ox[2] = { 0, 0 }, oy[2] = { 0, 0 };
+    WORD was = g->wButtons, now = (WORD)(was & ~0x1Fu); int i;
+    for (i = 0; i < 5; i++) if (was & SRC[i]) now |= B[s_map[MAP_NAV + i]];
+    for (i = 0; i < 2; i++) {
+        int to = s_map[MAP_STICK + i];
+        if (to < 2) { if (abs(x[i]) + abs(y[i]) > abs(ox[to]) + abs(oy[to])) { ox[to] = x[i]; oy[to] = y[i]; } }        /* both as the same one: the one pushed further */
+        else if (to == 2) now |= (y[i] > 16000 ? XBOX_GAMEPAD_DPAD_UP : y[i] < -16000 ? XBOX_GAMEPAD_DPAD_DOWN : 0) | (x[i] < -16000 ? XBOX_GAMEPAD_DPAD_LEFT : x[i] > 16000 ? XBOX_GAMEPAD_DPAD_RIGHT : 0);
+    }
+    g->wButtons = now; g->sThumbLX = ox[0]; g->sThumbLY = oy[0]; g->sThumbRX = ox[1]; g->sThumbRY = oy[1];
+}
+static void eo_filter(XBOX_GAMEPAD *g)
+{
+    static const signed char DX[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, DY[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+    static const uint8_t HIT[3] = { 96, 176, 255 };
+    int i, t, h, down[CVS2_PAD]; uint8_t how[CVS2_PAD], *rt = &g->bAnalogButtons[XBOX_BUTTON_RTRIGGER], *lt = &g->bAnalogButtons[XBOX_BUTTON_LTRIGGER];
+    buttons_down(g, down);
+    for (i = 0; i < CVS2_PAD; i++) how[i] = i == 3 || i == 7 ? g->bAnalogButtons[FROM[i]] : 255;       /* only the triggers can be pressed half */
+    for (i = 0; i < 8; i++) g->bAnalogButtons[FROM[i]] = 0;
+    g->wButtons &= (WORD)~CLICKS;
+    for (i = 0; i < CVS2_PAD; i++) if (down[i]) {
+        t = s_map[MAP_EO + i];
+        if (t >= 1 && t <= 4) { h = t == 4 ? how[i] : HIT[t - 1]; if (h > *rt) *rt = (uint8_t)h; }
+        else if (t >= 5 && t <= 8) { h = t == 8 ? how[i] : HIT[t - 5]; if (h > *lt) *lt = (uint8_t)h; }
+        else if (t == 9) g->bAnalogButtons[XBOX_BUTTON_X] = 255;
+        else if (t == 10) g->wButtons |= XBOX_GAMEPAD_BACK;
+        else if (t >= 11) { h = DX[t - 11] && DY[t - 11] ? 23170 : 32767; g->sThumbRX = (SHORT)(DX[t - 11] * h); g->sThumbRY = (SHORT)(DY[t - 11] * h); }
+    }
+}
+
+/* In an AC-ISM fight: what the buttons held are to do, as the game's buttons that do it with the config it has now. In a session that
+ * config is fixed from the start, so this also makes a change there count at once. */
+static void pad_filter(unsigned port, XBOX_INPUT_STATE *st)
+{
+    extern int cvs2_ac_fight(void), cvs2_eo_mine(void), xbox_InputHostTouch(DWORD port);
+    int glass;
+    uint8_t g[CVS2_BUTTONS], a[CVS2_PAD], *b = st->Gamepad.bAnalogButtons; int i, seat, same = 1, down[CVS2_PAD]; uint16_t want = 0, got = 0, m;
+    if (port || is_bot()) return;
+    glass = (s_map_nav || s_map_eo) && xbox_InputHostTouch(0);              /* the controls on a touch screen say themselves what they do */
+    if (s_map_nav && !glass) nav_filter(&st->Gamepad);
+    if (s_map_eo && !glass && s_ready && !cvs2_net_watching() && cvs2_eo_mine()) { eo_filter(&st->Gamepad); return; }
+    if (!s_ready || !(s_split || cvs2_net_shared()) || !cvs2_ac_fight()) return;
+    seat = cvs2_net_seat();
+    if (seat > 1 || cvs2_net_watching() || !get_config(seat < 0 ? 0 : seat, g)) return;
+    cvs2_pad_mine(a);
+    for (i = 0; i < CVS2_PAD; i++) same &= a[i] == (i < 9 ? g[PAD_SLOT[i]] : NONE);
+    if (same) return;
+    buttons_down(&st->Gamepad, down);
+    for (i = 0; i < CVS2_PAD; i++) if (down[i]) want |= ACT[a[i]];
+    for (i = 0; i < 8; i++) b[FROM[i]] = 0;
+    st->Gamepad.wButtons &= (WORD)~CLICKS;
+    for (i = 0; i < 6; i++) if ((m = ACT[g[i]]) && !(m & ~want)) { b[TO[i]] = 255; got |= m; }
+    if ((m = ACT[g[6]] | ACT[g[7]]) && !(m & ~want)) { st->Gamepad.wButtons |= XBOX_GAMEPAD_BACK; got |= m; }
+    for (i = 0; i < 8; i++) if (down[i] && (ACT[a[i]] & ~got)) b[TO[PAD_SLOT[i]]] = 255;   /* the session's config has nothing that does it: as it was */
+}
+
 void cvs2_buttons_loaded(void)
 {
     uint8_t c[CVS2_BUTTONS];
@@ -208,7 +343,11 @@ void cvs2_settings_init(void)
     char t[64]; int i;
     for (i = 0; i < 2; i++) { int v = cvs2_ini_int("sound", VOL_KEY[i], 100); s_vol[i] = v < 0 ? 0 : v > 100 ? 100 : v; }
     cvs2_ini_str("input", "buttons", "", t, sizeof t);
-    s_own = parse(t, s_mine);
+    s_own = parse(t, s_mine, CVS2_BUTTONS);
+    cvs2_ini_str("input", "pad", "", t, sizeof t);
+    { uint8_t g[CVS2_BUTTONS]; if (s_own && parse(t, s_pad, CVS2_PAD)) { s_split = pad_game(s_pad, g); if (memcmp(g, s_mine, CVS2_BUTTONS)) s_split = 0; } }   /* an older version changed the other since: that counts */
+    map_load();
+    xbox_input_filter = pad_filter;
     if (xbox_key_map_count == KEYS) {
         for (i = 0; i < KEYS; i++) { int v = cvs2_ini_int("keys", KEY_ID[i], -1); s_key[i] = v > 0 && v < 256 ? v : xbox_key_map[i].vk[0]; }
         { extern int cvs2_eo_fight(void); xbox_key_dpad_walks = cvs2_eo_fight; }

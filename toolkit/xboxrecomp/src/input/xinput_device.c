@@ -353,12 +353,32 @@ int xbox_InputHostType(DWORD dwPort)
     if (dwPort >= XBOX_MAX_CONTROLLERS)
         return XBOX_PAD_NONE;
 #if defined(XBOX_INPUT_SDL3)
-    return sdl3pad_get_type(dwPort);
+    return sdl3pad_get_type(dwPort) & 15;
 #else
     {
         XINPUT_STATE st;
         return XInputGetState(dwPort, &st) == ERROR_SUCCESS ? XBOX_PAD_XBOX : XBOX_PAD_NONE;
     }
+#endif
+}
+
+int xbox_InputHostModel(DWORD dwPort)
+{
+#if defined(XBOX_INPUT_SDL3)
+    return dwPort < XBOX_MAX_CONTROLLERS ? sdl3pad_get_type(dwPort) >> 4 & 1 : 0;
+#else
+    (void)dwPort;
+    return 0;
+#endif
+}
+
+int xbox_InputHostTouch(DWORD dwPort)
+{
+#if defined(XBOX_INPUT_SDL3)
+    return dwPort < XBOX_MAX_CONTROLLERS ? sdl3pad_get_type(dwPort) >> 5 & 1 : 0;
+#else
+    (void)dwPort;
+    return 0;
 #endif
 }
 
@@ -405,8 +425,10 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
             kb = xbox_InputKeyboardPoll(pState);
             if (mkb_merge(dwPort, pState))
                 g_controller_connected[dwPort] = TRUE;
-            if (kb || mkb_enabled())
+            if (kb || mkb_enabled()) {
+                if (xbox_input_filter) xbox_input_filter(dwPort, pState);
                 return ERROR_SUCCESS;
+            }
         }
         return result;
     }
@@ -422,6 +444,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
     if (dwPort == 0)
         mkb_merge(dwPort, pState);
 
+    if (xbox_input_filter) xbox_input_filter(dwPort, pState);
     return ERROR_SUCCESS;
 }
 

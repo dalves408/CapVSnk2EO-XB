@@ -23,6 +23,8 @@
 #include "sha256.h"
 #include "texture_job.h"
 #include "texture_payload.h"
+#define TR_FOLDER_GONE(p) rmdir(p)
+#include "texture_remove.h"
 
 /* win_extra.h's; windows.h and the LZMA SDK name the same types differently */
 const char *port_path(const char *path, char *out, size_t n);
@@ -339,6 +341,30 @@ void tj_start(void)
 }
 void tj_stop(void) { if (s_state == TJ_RUNNING) s_stop = 1; }
 int  tj_state(void) { return s_state; }
+
+/* The data folder, and the SD card when the game files are there. */
+static int places(char d[2][600])
+{
+    extern const char *cvs2_data_dir(void), *port_storage_big(void);
+    port_path(cvs2_data_dir(), d[0], sizeof d[0]);
+    if (!port_storage_big()[0]) return 1;
+    port_path(port_storage_big(), d[1], sizeof d[1]);
+    return 2;
+}
+int tj_here(void)
+{
+    char d[2][600]; int i, n = places(d), r = 0;
+    for (i = 0; i < n; i++) { if (tr_pack_in(d[i])) return 1; if (tr_download(d[i], TP_SHA256_A, 1)) r = 2; }
+    return r;
+}
+int tj_remove(void)
+{
+    char d[2][600]; int i, n = places(d), k = 0, left, bad = 0;
+    if (s_state == TJ_RUNNING) return 0;
+    for (i = 0; i < n; i++) { k += tr_remove(d[i], &left); bad += left; k += tr_download(d[i], TP_SHA256_A, 0); }
+    s_err[0] = 0; s_state = TJ_IDLE;
+    return bad ? -1 : k;
+}
 int  tj_mb(void) { return (int)(TP_DOWNLOAD_BYTES / 1000000u); }
 
 int tj_permille(void)

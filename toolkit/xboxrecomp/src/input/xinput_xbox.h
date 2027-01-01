@@ -123,6 +123,10 @@ DWORD xbox_InputHostState(DWORD dwPort, void *pState);
 /* The kind of host pad on a port, for button prompts (SDL3 tells them apart; XInput pads are all Xbox). */
 enum { XBOX_PAD_NONE, XBOX_PAD_XBOX, XBOX_PAD_PS4, XBOX_PAD_PS5, XBOX_PAD_NINTENDO };
 int xbox_InputHostType(DWORD dwPort);
+/* 1: an Xbox 360 pad (of XBOX_PAD_XBOX), or Joy-Cons (of XBOX_PAD_NINTENDO): only for how it is drawn. */
+int xbox_InputHostModel(DWORD dwPort);
+/* 1: the player uses the controls drawn on a touch screen, which are part of this pad. */
+int xbox_InputHostTouch(DWORD dwPort);
 /* Face buttons swapped on every host pad: bit 0 A and B, bit 1 X and Y (SDL3 builds). */
 void xbox_InputSetFaceSwap(int bits);
 

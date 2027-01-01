@@ -141,6 +141,8 @@ extern int (*xbox_key_remap)(size_t row, int slot, int vk);
 /* Asked at every read: nonzero = the d-pad's keys drive the left stick too (a title that ignores the d-pad now). NULL: never. */
 extern int (*xbox_key_dpad_walks)(void);
 void xbox_InputDpadWalks(XBOX_INPUT_STATE *st);
+/* A title's own last word on a port's state (pad, touch and keyboard together), before the game reads it. NULL: none. */
+extern void (*xbox_input_filter)(unsigned port, XBOX_INPUT_STATE *st);
 
 #ifdef __cplusplus
 }

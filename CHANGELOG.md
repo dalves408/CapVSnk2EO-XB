@@ -1,5 +1,16 @@
 # Changes
 
+## 1.0.3
+
+- Every button can be set by itself: RB and RT, LB and LT, Back and the stick clicks too. Before, RB and RT always did the same, and LB and LT.
+- EO-ISM's buttons, Start, the D-pad and both sticks can be changed as well (settings menu, CONTROLS).
+- The buttons shown in the game match what you play with: Xbox, PlayStation, Nintendo or the keyboard's keys. "Button icons" keeps one kind if you prefer.
+- The settings menu shows your controller, with the chosen button lit.
+- Touch controls with EO-ISM can be arranged too: "Edit touch controls" has a page for them. Move, size, remove or add each one, the special moves' stick included.
+- Touch controls with EO-ISM: each special move can be a button of its own, with an arrow, instead of the stick or beside it. Add only the ones you use.
+- Hi-res textures: nothing downloads them by itself any more, on Windows, Linux and Android. Get them in the settings menu, VIDEO; "Remove textures" there deletes them again.
+- Players with 1.0, 1.0.1, 1.0.2 and 1.0.3 can play each other.
+
 ## 1.0.2
 
 - The sprite filters work on Guile, Dhalsim, Sakura, Cammy, Morrigan, Dan and Rolento too. Their pictures are stored in another shape than the others', and the filter left them out.

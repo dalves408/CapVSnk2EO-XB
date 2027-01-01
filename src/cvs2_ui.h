@@ -72,9 +72,14 @@ void cvs2_prompt_key(void);          /* a key: the keyboard */
 void cvs2_prompt_vk(unsigned vk);    /* the same, but not the on-screen MENU and ROOM buttons on Android */
 void cvs2_prompt_click(void);        /* a click: the keyboard, but not a finger on Android */
 void cvs2_prompt_poll(void);         /* the game's process: the pads */
+int  cvs2_prompt_icon_style(void);   /* for the game's own button icons (cvs2_icons.c) */
+int  cvs2_prompt_model(void);        /* 1: that pad is an Xbox 360 one, or Joy-Cons */
+int  cvs2_prompt_forced(void);       /* the F1 menu's "Button icons" (settings.ini [input] prompts), as its list has them: 0 the device in use */
+void cvs2_prompt_force(int v);
 int  cvs2_face_swap(void);           /* face buttons swapped: bit 0 A and B, bit 1 X and Y (settings.ini [input] face_swap) */
 void cvs2_face_swap_set(int bits);
 extern int ui_face_swap;             /* the same, for the prompts: {A} shows the button pressed for A */
+extern int ui_pad_model;              /* cvs2_prompt_model(), as last asked */
 /* A pad button's icon, by the Xbox name of its place (A bottom, B right, X left, Y top; LB RB LT RT START BACK DPAD),
  * or a key ("k:Esc"), centred on cy, h high, from x; its width. draw 0: only measures. */
 const char *ui_prompt_word(const char *tok, int style);   /* what the pad calls LB, RB, LT, RT, START, BACK */
@@ -82,6 +87,10 @@ int  ui_prompt_icon(HDC dc, const UiFonts *f, int x, int cy, int h, const char *
 /* Text with icons in it: {A}, {LB}, {START}, {k:Enter}... DT_LEFT, DT_CENTER or DT_RIGHT; DT_VCENTER; DT_WORDBREAK
  * for more than one line. */
 void ui_prompt_text(HDC dc, const UiFonts *f, HFONT font, COLORREF color, const RECT *r, const char *s, UINT fmt, int style);
+
+/* The device as line art, "half" wide to each side of cx. lit: the button that glows, by its name as above; vk: the key that does. */
+void ui_pad_art(HDC dc, int cx, int cy, int half, int style, int model, const char *lit);
+void ui_keys_art(HDC dc, int cx, int cy, int half, int vk);
 
 void ui_button_glyph(HDC dc, const UiFonts *f, const RECT *r, const char *text, const char *tok, int style, int primary, int selected, int hover);
 

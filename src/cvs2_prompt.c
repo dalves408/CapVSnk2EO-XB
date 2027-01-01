@@ -7,7 +7,7 @@
  * The game's process sees the pads and its window's keys (cvs2_prompt_poll, cvs2_prompt_key); the room's window
  * (cvs2_room.c, another process) is told with the pad's state ('p') and sees its own keys.
  * A Retroid handheld's own buttons are Xbox or Retro, as its "Controller style" says, also when that is changed in a game.
- * CVS2_PROMPTS=keys, xbox, ps4, ps5, nintendo or retro keeps them one way (to look at each).
+ * The F1 menu's "Button icons" keeps them one way for good; CVS2_PROMPTS=keys, xbox, xbox360, ps4, ps5, nintendo, joycon or retro keeps them one way (to look at each).
  *
  * The face buttons can be swapped (the F1 menu's CONTROLS, settings.ini [input] face_swap: 1 A and B, 2 X and Y, 3
  * both), for a pad whose labels sit the other way: the toolkit swaps them as it reads every pad
@@ -21,6 +21,7 @@
 
 extern DWORD xbox_InputHostState(DWORD port, void *state);
 extern int   xbox_InputHostType(DWORD port);
+extern int   xbox_InputHostModel(DWORD port);
 extern void  xbox_InputSetFaceSwap(int bits);
 extern const char *cvs2_data_dir(void);
 
@@ -38,15 +39,39 @@ static int style_of_port(DWORD port)
     }
 }
 
-static int forced(void)                       /* CVS2_PROMPTS, or -1 */
+/* One kind for everything, whatever is in use: the F1 menu's "Button icons" (settings.ini [input] prompts), or -1. CVS2_PROMPTS goes
+ * before it. Read again at most once a second (the room's window is another process). */
+static const char *const KIND[] = { "keys", "xbox", "ps4", "ps5", "nintendo", "retro", "xbox360", "joycon" };      /* as PR_..., then the two that are another's, drawn their own way */
+static const int KIND_STYLE[] = { PR_KEYS, PR_XBOX, PR_PS4, PR_PS5, PR_NINTENDO, PR_RETRO, PR_XBOX, PR_NINTENDO };
+static const signed char ORDER[] = { -1, 0, 1, 6, 2, 3, 4, 7, 5 };                   /* the menu's order: Auto, Keyboard, Xbox, Xbox 360, ... */
+static int kind_of(const char *v) { int i; for (i = 0; i < 8; i++) if (v && !_stricmp(v, KIND[i])) return i; return -1; }
+static volatile LONG s_forced = -2;
+static DWORD s_forced_t;
+static int forced_kind(void)
 {
-    static int f = -2;
-    if (f == -2) {
-        const char *v = getenv("CVS2_PROMPTS");
-        f = !v ? -1 : !_stricmp(v, "keys") ? PR_KEYS : !_stricmp(v, "xbox") ? PR_XBOX : !_stricmp(v, "ps4") ? PR_PS4
-          : !_stricmp(v, "ps5") ? PR_PS5 : !_stricmp(v, "nintendo") ? PR_NINTENDO : !_stricmp(v, "retro") ? PR_RETRO : -1;
+    static int env = -2;
+    if (env == -2) env = kind_of(getenv("CVS2_PROMPTS"));
+    if (env >= 0) return env;
+    if (s_forced == -2 || GetTickCount() - s_forced_t > 1000) {
+        char ini[MAX_PATH], t[16];
+        snprintf(ini, sizeof ini, "%s\\settings.ini", cvs2_data_dir());
+        GetPrivateProfileStringA("input", "prompts", "auto", t, sizeof t, ini);
+        s_forced_t = GetTickCount();
+        InterlockedExchange(&s_forced, kind_of(t));
     }
-    return f;
+    return (int)s_forced;
+}
+static int forced(void) { int k = forced_kind(); return k < 0 ? -1 : KIND_STYLE[k]; }
+int cvs2_prompt_forced(void) { int i, k = forced_kind(); for (i = 0; i < 9; i++) if (ORDER[i] == k) return i; return 0; }
+void cvs2_prompt_force(int v)
+{
+    char ini[MAX_PATH];
+    if (v < 0 || v > 8) v = 0;
+    v = ORDER[v];
+    snprintf(ini, sizeof ini, "%s\\settings.ini", cvs2_data_dir());
+    WritePrivateProfileStringA("input", "prompts", v >= 0 ? KIND[v] : "auto", ini);
+    s_forced_t = GetTickCount();
+    InterlockedExchange(&s_forced, v);
 }
 /* The face buttons' swap: read again at most once a second (the room's window is another process). */
 static volatile LONG s_swap = -1;
@@ -77,8 +102,12 @@ void cvs2_face_swap_set(int v)
     xbox_InputSetFaceSwap(v);
 }
 
-int cvs2_prompt_style(void) { cvs2_face_swap(); return forced() >= 0 ? forced() : s_style < 0 ? PR_KEYS : (int)s_style; }
-int cvs2_prompt_pad_style(void) { cvs2_face_swap(); return forced() > PR_KEYS ? forced() : (int)s_pad_style; }
+/* 1: that pad is an Xbox 360 one, or Joy-Cons. The pad used last, or the one chosen. */
+static volatile LONG s_model;
+int cvs2_prompt_model(void) { int k = forced_kind(); return k > PR_KEYS ? k >= 6 : (int)s_model; }
+static void model_now(void) { ui_pad_model = cvs2_prompt_model(); }
+int cvs2_prompt_style(void) { cvs2_face_swap(); model_now(); return forced() >= 0 ? forced() : s_style < 0 ? PR_KEYS : (int)s_style; }
+int cvs2_prompt_pad_style(void) { cvs2_face_swap(); model_now(); return forced() > PR_KEYS ? forced() : (int)s_pad_style; }
 void cvs2_prompt_set(int style)
 {
     if (style < PR_KEYS || style > PR_RETRO) return;
@@ -86,6 +115,15 @@ void cvs2_prompt_set(int style)
     if (style != PR_KEYS) InterlockedExchange(&s_pad_style, style);
 }
 static volatile LONG s_typed;                 /* a key was pressed: the keyboard is really in use */
+/* The game's own icons: the same, but on a phone or tablet nobody has typed on, an Xbox pad's (its touch buttons are named so). */
+int cvs2_prompt_icon_style(void)
+{
+    int st = cvs2_prompt_style();
+#ifdef __ANDROID__
+    if (st == PR_KEYS && forced() < 0 && !s_typed) return cvs2_prompt_pad_style();
+#endif
+    return st;
+}
 void cvs2_prompt_key(void) { s_typed = 1; if (s_style != PR_KEYS) InterlockedExchange(&s_style, PR_KEYS); }
 /* A click. On Android it is a finger: that says nothing about a keyboard, so the prompts stay with the pad in use. */
 void cvs2_prompt_vk(unsigned vk)              /* a key: there F1 and F2 are the on-screen MENU and ROOM buttons */
@@ -133,12 +171,11 @@ void cvs2_prompt_poll(void)
         DWORD b = 0;
         if (xbox_InputHostState(p, &st) == ERROR_SUCCESS) {
             b = pressed(&st);
-            if (first && s_style < 0) cvs2_prompt_set(style_of_port(p));
-            if (!first && (b & ~prev[p])) cvs2_prompt_set(style_of_port(p));
+            if (first ? s_style < 0 : (b & ~prev[p]) != 0) { InterlockedExchange(&s_model, xbox_InputHostModel(p)); cvs2_prompt_set(style_of_port(p)); }
             {   /* the same buttons, now of another kind (the Retroid's "Controller style") */
                 int k = style_of_port(p), was = kind[p];
                 kind[p] = k;
-                if (!was && !first && !s_typed && s_style == PR_KEYS) cvs2_prompt_set(k);   /* it turned up after the start */
+                if (!was && !first && !s_typed && s_style == PR_KEYS) { InterlockedExchange(&s_model, xbox_InputHostModel(p)); cvs2_prompt_set(k); }   /* it turned up after the start */
                 if (was != k && was && (k == PR_RETRO || was == PR_RETRO) && s_pad_style == was) {
                     if (s_style == PR_KEYS) InterlockedExchange(&s_pad_style, k); else cvs2_prompt_set(k);
                 }

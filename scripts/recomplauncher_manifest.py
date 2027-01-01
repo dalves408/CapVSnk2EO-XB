@@ -20,7 +20,7 @@ def manifest(linux):
          row('sprite-smoothing', 'Sprite smoothing', 'display/sprite_smoothing', L, 0),
          row('sprite-sharpen', 'Sprite sharpen', 'display/sprite_sharpen', L, 0),
          row('hires-textures', 'Hi-res textures', 'display/hires_textures', T, 1,
-             'Sharper menus, portraits, stages and effects. The game downloads them (442 MB): ' + ('by itself after the first start.' if linux else 'F1 > VIDEO > Hi-res textures.')),
+             'Sharper menus, portraits, stages and effects. They are a download of their own (442 MB): F1 > VIDEO > Hi-res textures in the game.'),
          row('fullscreen', 'Fullscreen', 'display/fullscreen', T, 1 if linux else 0, 'Big Picture mode always starts fullscreen.')]
     if not linux:
         S.append(row('window-size', 'Window size', 'display/window_scale', [('640x480', 1), ('1280x960', 2), ('1920x1440', 3), ('2560x1920', 4)], 2,

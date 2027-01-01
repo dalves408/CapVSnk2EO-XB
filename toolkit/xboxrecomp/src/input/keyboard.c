@@ -151,6 +151,7 @@ int (*xbox_key_remap)(size_t row, int slot, int vk);
 int (*xbox_key_dpad_walks)(void);
 
 /* The d-pad moves the left stick too while the title says so and the stick is at rest (a pad's never lies at exactly 0). */
+void (*xbox_input_filter)(unsigned port, XBOX_INPUT_STATE *st);
 void xbox_InputDpadWalks(XBOX_INPUT_STATE *st)
 {
     const WORD d = st->Gamepad.wButtons & (XBOX_GAMEPAD_DPAD_LEFT | XBOX_GAMEPAD_DPAD_RIGHT | XBOX_GAMEPAD_DPAD_UP | XBOX_GAMEPAD_DPAD_DOWN);

@@ -670,20 +670,21 @@ static int pill(HDC dc, const UiFonts *f, int x, int cy, int h, const char *text
     return w;
 }
 
-int ui_face_swap;
+int ui_face_swap, ui_pad_model;
 
 /* What a pad of this style calls a bumper, trigger, START or BACK; NULL for anything else. */
 const char *ui_prompt_word(const char *tok, int style)
 {
-    static const char *const NAME[] = { "LB", "RB", "LT", "RT", "START", "BACK", "DPAD" };
-    static const char *const XBW[] = { "LB", "RB", "LT", "RT", "MENU", "VIEW", "D-PAD" };
-    static const char *const PSW[] = { "L1", "R1", "L2", "R2", "OPTIONS", "SHARE", "D-PAD" };
-    static const char *const REW[] = { "L1", "R1", "L2", "R2", "START", "SELECT", "D-PAD" };
-    static const char *const NIW[] = { "L", "R", "ZL", "ZR", "+", "-", "D-PAD" };
+    static const char *const NAME[] = { "LB", "RB", "LT", "RT", "START", "BACK", "DPAD", "L3", "R3" };
+    static const char *const XBW[] = { "LB", "RB", "LT", "RT", "MENU", "VIEW", "D-PAD", "LS", "RS" };
+    static const char *const PSW[] = { "L1", "R1", "L2", "R2", "OPTIONS", "SHARE", "D-PAD", "L3", "R3" };
+    static const char *const REW[] = { "L1", "R1", "L2", "R2", "START", "SELECT", "D-PAD", "L3", "R3" };
+    static const char *const NIW[] = { "L", "R", "ZL", "ZR", "+", "-", "D-PAD", "LS", "RS" };
     int k;
-    for (k = 0; k < 7; k++)
+    for (k = 0; k < 9; k++)
         if (!strcmp(tok, NAME[k])) {
             if (k == 5 && style == PR_PS5) return "CREATE";
+            if (style == PR_XBOX && ui_pad_model && (k == 4 || k == 5)) return NAME[k];      /* an Xbox 360 pad has START and BACK */
             return style == PR_RETRO ? REW[k] : style == PR_NINTENDO ? NIW[k] : style == PR_PS4 || style == PR_PS5 ? PSW[k] : XBW[k];
         }
     return NULL;
@@ -821,4 +822,95 @@ void ui_button_glyph(HDC dc, const UiFonts *f, const RECT *r, const char *text, 
     combo_icon(dc, f, x, (r->top + r->bottom) / 2, h, tok, style, 1);
     t.left = x + iw + gap;
     spaced(dc, font, selected ? UI_INK : UI_WHITE, &t, text, DT_LEFT, ex);
+}
+
+/* ---- the device itself, as line art (scripts/make_pad_art.py draws it, cvs2_pads.h has it) ------------------------- */
+#include "cvs2_pads.h"
+
+static void art_draw(HDC dc, int which, int cx, int cy, int half, const char *lit)
+{
+    static const COLORREF FILL[7] = { 0, 0, RGB(14, 10, 9), RGB(66, 56, 50), RGB(24, 22, 27), RGB(88, 77, 68), RGB(150, 138, 122) };
+    const float k = half / 10000.0f;
+    int i, j, x, y, W = half * 2 + half / 4 + 8, H = W;                     /* a little room round it, for the glow */
+    float *dist;
+    unsigned char *in;
+    Surf s;
+    if (half < 24 || !surf(dc, &s)) return;
+    dist = malloc((size_t)W * H * sizeof *dist);                            /* for the shape in hand: how far to its line, squared; */
+    in = malloc((size_t)(W + 1) * H);                                       /* and where its inside starts and stops, line by line */
+    if (!dist || !in) { free(dist); free(in); return; }
+    for (i = 0; i < ART[which].n; i++) {
+        const ArtShape *a = &ART_SH[ART[which].first + i];
+        const int16_t (*p)[2] = ART_PT + a->at;
+        int on = lit && lit[0] && !strcmp(lit, a->part), x0, y0, x1, y1;
+        float w = a->w * 0.5f * k, pad, fx0 = 1e9f, fy0 = 1e9f, fx1 = -1e9f, fy1 = -1e9f, r = a->kind == 2 ? p[1][0] * k : 0;
+        if (!on && !a->fill && !a->w) continue;
+        if (w > 0 && w < 0.45f) w = 0.45f;                                  /* never thinner than a pixel, nearly */
+        pad = w + 2 + (on ? 0.09f * half : 0);
+        for (j = 0; j < (a->kind == 2 ? 1 : a->n); j++) {
+            float px = p[j][0] * k + W * 0.5f, py = p[j][1] * k + H * 0.5f;
+            fx0 = min(fx0, px - r); fx1 = max(fx1, px + r); fy0 = min(fy0, py - r); fy1 = max(fy1, py + r);
+        }
+        x0 = max(0, (int)(fx0 - pad)); y0 = max(0, (int)(fy0 - pad)); x1 = min(W, (int)(fx1 + pad) + 1); y1 = min(H, (int)(fy1 + pad) + 1);
+        for (y = y0; y < y1; y++) { for (x = x0; x < x1; x++) dist[y * W + x] = 1e9f; memset(in + (size_t)y * (W + 1) + x0, 0, (size_t)max(0, x1 - x0 + 1)); }
+        if (a->kind != 2) for (j = a->kind ? 1 : 0; j < a->n; j++) {        /* each edge: only the pixels near it */
+            const int16_t *q = p[j ? j - 1 : a->n - 1], *e = p[j];
+            float ax = q[0] * k + W * 0.5f, ay = q[1] * k + H * 0.5f, bx = e[0] * k + W * 0.5f, by = e[1] * k + H * 0.5f, vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy;
+            int ex0 = max(x0, (int)(min(ax, bx) - pad)), ex1 = min(x1, (int)(max(ax, bx) + pad) + 1), ey0 = max(y0, (int)(min(ay, by) - pad)), ey1 = min(y1, (int)(max(ay, by) + pad) + 1);
+            for (y = ey0; y < ey1; y++) {
+                float wy = y + 0.5f - ay, *o = dist + (size_t)y * W;
+                for (x = ex0; x < ex1; x++) {
+                    float wx = x + 0.5f - ax, t = l > 0 ? sat((wx * vx + wy * vy) / l) : 0, dx = wx - vx * t, dy = wy - vy * t, d = dx * dx + dy * dy;
+                    if (d < o[x]) o[x] = d;
+                }
+                if (!a->kind && (ay > y + 0.5f) != (by > y + 0.5f)) in[(size_t)y * (W + 1) + min(x1, max(x0, (int)ceilf(ax + wy * vx / vy - 0.5f)))] ^= 1;
+            }
+        }
+        for (y = y0; y < y1; y++) {
+            int sy = y + cy - H / 2, c = 0;
+            float t = y / (float)H;
+            COLORREF line = a->line == 1 ? lerpc(UI_FLAME_HI, UI_FLAME, sat(t * 1.5f - 0.25f)) : a->line == 2 ? FILL[6] : RGB(a->line >> 16, a->line >> 8 & 255, a->line & 255), fill = a->fill == 1 ? lerpc(RGB(78, 65, 56), RGB(25, 20, 18), sat(t * 1.5f - 0.25f)) : FILL[a->fill];
+            for (x = x0; x < x1; x++) {
+                int sx = x + cx - W / 2;
+                float d, e, f;
+                uint32_t *q;
+                if (a->kind == 2) { float dx = x + 0.5f - (p[0][0] * k + W * 0.5f), dy = y + 0.5f - (p[0][1] * k + H * 0.5f); d = sqrtf(dx * dx + dy * dy) - r; c = d < 0; d = fabsf(d); }
+                else { c ^= in[(size_t)y * (W + 1) + x]; d = dist[y * W + x]; d = d < 1e8f ? sqrtf(d) : 1e4f; }
+                if (sx < s.clip.left || sx >= s.clip.right || sy < s.clip.top || sy >= s.clip.bottom) continue;
+                q = &s.px[(size_t)sy * s.w + sx];
+                e = a->w ? sat(w - d + 0.5f) : 0; f = a->kind == 1 ? 0 : sat((c ? d : -d) + 0.5f);
+                if (on) {
+                    if (!c) { float g = 1 - sat(d / (0.09f * half)); put(q, UI_FLAME, 0.60f * g * g); }
+                    put(q, UI_FLAME_HI, f); put(q, UI_WHITE, e);
+                } else {
+                    if (a->fill && f > 0) put(q, fill, f);
+                    if (e > 0) put(q, line, e);
+                }
+            }
+        }
+    }
+    free(dist); free(in);
+}
+
+void ui_pad_art(HDC dc, int cx, int cy, int half, int style, int model, const char *lit)
+{
+    char b[16];
+    snprintf(b, sizeof b, "%s", lit ? lit : "");
+    if (b[0] && !b[1]) {                                                   /* a face button, by its place */
+        int f = b[0] == 'A' ? 0 : b[0] == 'B' ? 1 : b[0] == 'X' ? 2 : 3;
+        if ((ui_face_swap & 1) && f < 2) f ^= 1;
+        if ((ui_face_swap & 2) && f >= 2) f = 5 - f;
+        b[0] = "ABXY"[f];
+    }
+    art_draw(dc, style == PR_PS4 ? ART_PS4 : style == PR_PS5 ? ART_PS5 : style == PR_NINTENDO ? (model ? ART_JOYCON : ART_PRO) : style == PR_RETRO ? ART_RETRO : model ? ART_X360 : ART_XONE, cx, cy, half, b);
+}
+
+/* The keyboard, the chosen key lit. vk: its Windows code, 0 none */
+void ui_keys_art(HDC dc, int cx, int cy, int half, int vk)
+{
+    char b[16] = "";
+    if (vk == VK_SHIFT) vk = VK_LSHIFT;
+    if (vk == VK_CONTROL) vk = VK_LCONTROL;
+    if (vk) snprintf(b, sizeof b, "k%d", vk);
+    art_draw(dc, ART_KEYS, cx, cy, half, b);
 }

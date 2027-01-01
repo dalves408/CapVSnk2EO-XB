@@ -81,7 +81,7 @@ Name: "{autoprograms}\Capcom vs. SNK 2 EO Server"; Filename: "{app}\cvs2_server.
 Name: "{autodesktop}\Capcom vs. SNK 2 EO"; Filename: "{app}\cvs2_recomp.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Tasks]
-Name: "hires"; Description: "Download and install the hi-res textures ({#TextureDownloadBytes / 1000000} MB)"; Check: TexturePackNeedsInstall
+Name: "hires"; Description: "Download and install the hi-res textures ({#TextureDownloadBytes / 1000000} MB)"; Flags: unchecked; Check: TexturePackNeedsInstall
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "firewall"; Description: "Open Windows Firewall for online play (asks for administrator; lets other players reach the game, and a server you run, on every network, VPNs included)"; Flags: unchecked
 

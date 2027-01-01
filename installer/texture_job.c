@@ -14,6 +14,8 @@
 #include <string.h>
 #include "texture_job.h"
 #include "texture_payload.h"
+#define TR_FOLDER_GONE(p) RemoveDirectoryA(p)
+#include "texture_remove.h"
 
 static CRITICAL_SECTION s_cs;
 static LONG s_cs_ready;
@@ -165,6 +167,34 @@ void tj_stop(void)
 }
 
 int tj_state(void) { return (int)s_state; }
+
+/* The pack is beside the program (--install puts it there) or in the data folder; the download is in the program's data folder. */
+extern const char *cvs2_data_dir(void);
+static int places(char d[3][MAX_PATH])
+{
+    char *sl;
+    snprintf(d[0], MAX_PATH, "%s", cvs2_data_dir());
+    if (!GetModuleFileNameA(NULL, d[1], MAX_PATH - 16) || (sl = strrchr(d[1], '\\')) == NULL) return 1;
+    *sl = 0;
+    snprintf(d[2], MAX_PATH, "%s\\recompdata", d[1]);
+    if (GetFileAttributesA(d[2]) == INVALID_FILE_ATTRIBUTES) snprintf(d[2], MAX_PATH, "%s\\data", d[1]);
+    return 3;
+}
+int tj_here(void)
+{
+    char d[3][MAX_PATH]; int i, n = places(d), r = 0;
+    for (i = 0; i < n; i++) { if (tr_pack_in(d[i])) return 1; if (tr_download(d[i], TP_SHA256_A, 1)) r = 2; }
+    return r;
+}
+int tj_remove(void)
+{
+    char d[3][MAX_PATH]; int i, n = places(d), k = 0, left, bad = 0;
+    if (s_state == TJ_RUNNING) return 0;
+    for (i = 0; i < n; i++) { k += tr_remove(d[i], &left); bad += left; k += tr_download(d[i], TP_SHA256_A, 0); }
+    lock(); s_err[0] = 0; unlock();
+    InterlockedExchange(&s_state, TJ_IDLE);
+    return bad ? -1 : k;
+}
 int tj_mb(void) { return (int)(TP_DOWNLOAD_BYTES / 1000000u); }
 
 int tj_permille(void)

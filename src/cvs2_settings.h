@@ -20,6 +20,20 @@ extern const char *const cvs2_action_name[CVS2_ACTIONS];
 void cvs2_buttons_mine(uint8_t out[CVS2_BUTTONS]);
 void cvs2_buttons_set(const uint8_t c[CVS2_BUTTONS]);
 void cvs2_buttons_default(uint8_t out[CVS2_BUTTONS]);
+/* What each of the pad's own buttons does in AC-ISM, RB and RT apart, LB and LT apart. */
+#define CVS2_PAD 11                                                          /* X, Y, RB, RT, A, B, LB, LT, Back, and the sticks' clicks */
+void cvs2_pad_mine(uint8_t out[CVS2_PAD]);
+void cvs2_pad_set(const uint8_t a[CVS2_PAD]);
+void cvs2_pad_default(uint8_t out[CVS2_PAD]);
+/* The rest of the pad, for player 1 here. MAP_EO: what the same buttons do in an EO-ISM fight (cvs2_eo_name). MAP_NAV, everywhere: START and the d-pad's up, down, left, right as one of Start, Back, up, down, left, right,
+ * none; then the left and the right stick as the left, the right, the d-pad, none. */
+enum { MAP_EO, MAP_NAV = MAP_EO + CVS2_PAD, MAP_STICK = MAP_NAV + 5, CVS2_MAP = MAP_STICK + 2 };
+#define CVS2_EO_ACTIONS 19
+extern const char *const cvs2_eo_name[CVS2_EO_ACTIONS];
+int  cvs2_map(int i);
+int  cvs2_map_count(int i);                                                  /* how many choices */
+void cvs2_map_set(int i, int v);
+void cvs2_map_default(int first, int n);
 void cvs2_buttons_loaded(void);                                              /* the game set its settings up, or loaded them */
 void cvs2_buttons_saved(void);                                               /* the game is about to save them */
 
