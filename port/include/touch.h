@@ -7,6 +7,7 @@ typedef struct { int id, x, y, w, h, dw, dh; float a; uint32_t version; const ui
 int port_touch_finger(uint64_t id, int x, int y, int what);     /* what: 1 down, 0 moved, -1 up. 0: not on a control, 2: MENU, 3: ROOM */
 int port_menu_open(void);                                       /* the F1 menu: here or in the room's game */
 void port_touch_eo(int eo);   /* the game tells cvs2_eo_fight every frame */
+struct SDL_Rect; int port_touch_where(int k, struct SDL_Rect *r);  /* tests */
 int port_touch_tick(void);                                      /* 1: draw again */
 int port_touch_pics(TouchPic *o, int x, int y, int w, int h, int strip, int W, int H);     /* dw, dh: drawn as large as that, if not 0; for the game's place in the window; strip: that is port_touch_strip's */
 int port_touch_shown(void);                                     /* the player uses the touch screen */

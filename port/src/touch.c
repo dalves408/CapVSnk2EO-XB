@@ -1,8 +1,9 @@
 /* touch.c - the controls on a touch screen: a stick for eight directions, the six buttons the game plays with in the
  * arcade's two rows, START, BACK and MENU (F1), and ROOM while a room's panel is hidden (F2). They come when the screen is touched, or when there is no controller, and
  * go when a controller is used. What they press is part of the first pad (input/sdl3_pad.h).
- * In a fight with EO-ISM, the game's default controls, the stick is the left stick, and a second one for the special moves
- * (the right stick) with ROLL (X) above it stands where X, Y, A and B are: the others do nothing there.
+ * In a fight with EO-ISM, the game's default controls, the stick is the left stick. There the game has one button for punches and one for
+ * kicks and goes by how hard it is pressed, which glass cannot tell: where the six buttons are stand LP MP HP and LK MK HK, each its own
+ * strength. Above them a second stick for the special moves (the right stick), and ROLL (X) beside it.
  * The menu can turn them off (Android): then a touch only brings MENU (and ROOM), which fade away again.
  * CVS2_TOUCH=1 shows them always, 0 never.
  * The player can arrange them (port_touch_edit, the menu's "Edit touch controls"): move, size, remove and add, held
@@ -19,7 +20,7 @@
 #include "share.h"
 #include "port_user.h"
 
-enum { STICK, BX, BY, RT, BA, BB, LT, LB, RB, START, BACK, MENU, ROOM, N, RS = N, ROLL, NN };          /* RS, ROLL: EO-ISM's, placed by the four buttons they replace */
+enum { STICK, BX, BY, RT, BA, BB, LT, LB, RB, START, BACK, MENU, ROOM, N, RS = N, ROLL, LP, MP, HP, LK, MK, HK, NN };     /* from RS on: EO-ISM's, placed by the six buttons they replace */
 static const struct { const char *name; WORD bit; COLORREF c; } K[N] = {
     { "", 0, RGB(235, 238, 250) },
     { "X", XINPUT_GAMEPAD_X, RGB(70, 130, 255) }, { "Y", XINPUT_GAMEPAD_Y, RGB(255, 205, 40) }, { "RT", 0, RGB(235, 238, 250) },
@@ -31,6 +32,7 @@ typedef struct { int x, y, w, h; uint32_t version; uint32_t *px[2]; } Ctl;     /
 static Ctl s_c[NN], s_knob, s_knob2;
 typedef struct { int x, y, pct, on; } Own;              /* the player's own place for one; x OWN_NOT: the usual one */
 #define OWN_NOT 1000000
+enum { HIT_LIGHT = 96, HIT_MEDIUM = 176 };              /* how far a trigger is pressed, middle of the game's steps: from 64 light, 128 medium, 230 heavy */
 static Own s_own[2][N];
 static const char *const OWN_KEY[N] = { "stick", "x", "y", "rt", "a", "b", "lt", "lb", "rb", "start", "back", "menu", "room" };
 static int s_ready, s_tall, s_bx, s_by, s_bw, s_bh;     /* laid out once; held upright; where a control may be */
@@ -133,7 +135,8 @@ static uint32_t *paint(int w, int h, const char *name, COLORREF c, int on, int c
         float px = (float)x + 0.5f - (float)w / 2, py = (float)y + 0.5f - (float)h / 2, qx = fabsf(px) - ((float)w / 2 - 1 - R), qy = fabsf(py) - ((float)h / 2 - 1 - R);
         float d = sqrtf((qx > 0 ? qx * qx : 0) + (qy > 0 ? qy * qy : 0)) - R, in = cover(d), edge = in - cover(d + ring);
         float txt = (float)(t[y * w + x] >> 8 & 255) / 255, base = cross == 2 ? 0.86f : on ? 0.62f : 0.30f, a, cr, cg, cb;
-        if (cross == 1) { float u = fabsf(px) / R, v = fabsf(py) / R, m = u > v ? u : v, l = u > v ? v : u; if (m > 0.62f && m < 0.86f && l < (0.86f - m)) txt = 0.8f; }
+        if (cross & 1) { float u = fabsf(px) / R, v = fabsf(py) / R, m = u > v ? u : v, l = u > v ? v : u; if (m > 0.62f && m < 0.86f && l < (0.86f - m)) txt = 0.8f; }
+        if (cross == 3) { float u = fabsf(px) / R - 0.53f, v = fabsf(py) / R - 0.53f; u = cover((sqrtf(u * u + v * v) - 0.07f) * R); if (u > 0) txt = u * 0.8f; }      /* the diagonals */
         cr = on ? GetRValue(c) * 0.75f : 14; cg = on ? GetGValue(c) * 0.75f : 18; cb = on ? GetBValue(c) * 0.75f : 48;
         a = in * base; cr *= a; cg *= a; cb *= a;
         cr = cr * (1 - edge) + GetRValue(c) * edge * 0.9f; cg = cg * (1 - edge) + GetGValue(c) * edge * 0.9f; cb = cb * (1 - edge) + GetBValue(c) * edge * 0.9f; a = a * (1 - edge) + edge * 0.9f;
@@ -185,38 +188,56 @@ static void settle(int i)
         free(s_knob.px[0]); s_knob.px[0] = paint(s_knob.w, s_knob.h, "", RGB(235, 238, 250), 1, 0); s_knob.version = s_ver;
     }
 }
-/* EO-ISM's second stick over the four buttons, wherever the player has them, and ROLL above it. */
+/* EO-ISM's: the six strengths exactly where the player has the six buttons (the same order as the arcade's), the second stick above
+ * them, or beside them where there is no room, and ROLL next to the stick. */
+static const struct { const char *name; int over; COLORREF c; BYTE press; } HIT[6] = {
+    { "LP", BX, RGB(70, 130, 255), HIT_LIGHT }, { "MP", BY, RGB(255, 205, 40), HIT_MEDIUM }, { "HP", RT, RGB(240, 65, 65), 255 },
+    { "LK", BA, RGB(70, 130, 255), HIT_LIGHT }, { "MK", BB, RGB(255, 205, 40), HIT_MEDIUM }, { "HK", LT, RGB(240, 65, 65), 255 },
+};
+static void eo_one(int i, int x, int y, int w, int h, const char *name, COLORREF col)
+{
+    Ctl *c = &s_c[i];
+    if (x + w > s_bx + s_bw) x = s_bx + s_bw - w;
+    if (y + h > s_by + s_bh) y = s_by + s_bh - h;
+    c->x = x < s_bx ? s_bx : x; c->y = y < s_by ? s_by : y;
+    if (c->w == w && c->h == h && c->px[0]) return;
+    unpaint(c); c->w = w; c->h = h;
+    c->px[0] = paint(w, h, name, col, 0, i == RS ? 3 : 0); c->px[1] = paint(w, h, name, col, 1, i == RS ? 3 : 0);
+    c->version = ++s_ver * 2;
+}
 static void settle_eo(void)
 {
-    static const int F[4] = { BX, BY, BA, BB };
-    int i, k, x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1, s, w, h, cx, cy, lim = s_at.w < s_at.h ? s_at.w : s_at.h;
-    for (k = 0; k < 2 && x1 < 0; k++) for (i = 0; i < 4; i++) {         /* all four taken away: their usual places */
-        SDL_Rect r = s_usual[F[i]];
-        if (!k) { if (!s_c[F[i]].w) continue; r.x = s_c[F[i]].x; r.y = s_c[F[i]].y; r.w = s_c[F[i]].w; r.h = s_c[F[i]].h; }
+    const COLORREF org = RGB(255, 150, 40);
+    int i, none = 1, x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1, s, w, h, g, top, x, y, lim = s_at.w < s_at.h ? s_at.w : s_at.h;
+    for (i = 0; i < 6; i++) if (s_c[HIT[i].over].w) none = 0;           /* all taken away: their usual places */
+    for (i = 0; i < 6; i++) {
+        const Ctl *c = &s_c[HIT[i].over]; SDL_Rect r = s_usual[HIT[i].over];
+        if (!none) { if (!c->w) { unpaint(&s_c[LP + i]); s_c[LP + i].w = 0; continue; } r.x = c->x; r.y = c->y; r.w = c->w; r.h = c->h; }
+        eo_one(LP + i, r.x, r.y, r.w, r.h, HIT[i].name, HIT[i].c);
         if (r.x < x0) x0 = r.x;
         if (r.y < y0) y0 = r.y;
         if (r.x + r.w > x1) x1 = r.x + r.w;
         if (r.y + r.h > y1) y1 = r.y + r.h;
     }
-    s = x1 - x0 < y1 - y0 ? x1 - x0 : y1 - y0; cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
-    if (s < 48) s = 48;
-    if (s > lim * 6 / 10) s = lim * 6 / 10;
-    h = s * 26 / 100; w = h * 22 / 10;
-    for (i = RS; i <= ROLL; i++) {
-        Ctl *c = &s_c[i]; int cw = i == RS ? s : w, ch = i == RS ? s : h;
-        c->x = cx - cw / 2; c->y = i == RS ? cy - s / 2 : cy - s / 2 - h - h / 4;
-        if (c->x + cw > s_bx + s_bw) c->x = s_bx + s_bw - cw;
-        if (c->x < s_bx) c->x = s_bx;
-        if (c->y < s_by) c->y = s_by;
-        if (c->w == cw && c->h == ch && c->px[0]) continue;
-        unpaint(c); c->w = cw; c->h = ch;
-        c->px[0] = paint(cw, ch, i == RS ? "" : "ROLL", i == RS ? RGB(255, 150, 40) : K[BX].c, 0, i == RS);
-        c->px[1] = paint(cw, ch, i == RS ? "" : "ROLL", i == RS ? RGB(255, 150, 40) : K[BX].c, 1, i == RS);
-        c->version = ++s_ver * 2;
-        if (i == RS) { s_knob2.w = s_knob2.h = s * 36 / 100; free(s_knob2.px[0]); s_knob2.px[0] = paint(s_knob2.w, s_knob2.h, "", RGB(255, 150, 40), 1, 0); s_knob2.version = ++s_ver; }
+    g = lim * 2 / 100;
+    if (s_tall) lim = s_at.h * 9 / 4;                   /* upright the place is a low strip: as layout() */
+    top = s_by + g;                                     /* under MENU and ROOM where they are above the buttons */
+    for (i = MENU; i <= ROOM; i++) if (s_c[i].w && (i == MENU || s_room) && s_c[i].x + s_c[i].w > x0 - g && s_c[i].x < x1 && s_c[i].y + s_c[i].h < y0 && s_c[i].y + s_c[i].h + g > top) top = s_c[i].y + s_c[i].h + g;
+    s = lim * 34 / 100;
+    if (s > y0 - g - top) s = y0 - g - top;
+    if (s >= lim * 22 / 100) { x = x1 - s; y = y0 - g - s; }            /* above, at the edge: off the picture where it can be */
+    else {                                              /* left of them, its middle as high as theirs */
+        s = lim * 30 / 100; x = x0 - g - s; y = (y0 + y1 - s) / 2;
+        if (x < s_bx) { x = s_bx; y = y0 - g - s; }
     }
+    if (s < 48) s = 48;
+    eo_one(RS, x, y, s, s, "", org);
+    h = s * 24 / 100; w = h * 22 / 10;
+    eo_one(ROLL, s_c[RS].x - g - w >= s_bx ? s_c[RS].x - g - w : s_c[RS].x + s + g, s_c[RS].y + s - h, w, h, "ROLL", RGB(70, 205, 90));
+    if (s_knob2.w != s * 36 / 100) { s_knob2.w = s_knob2.h = s * 36 / 100; free(s_knob2.px[0]); s_knob2.px[0] = paint(s_knob2.w, s_knob2.h, "", org, 1, 0); s_knob2.version = ++s_ver; }
 }
-static int hidden_eo(int i) { return s_eo ? i == BX || i == BY || i == BA || i == BB || i == LB || i == RB : i >= RS; }
+static int hidden_eo(int i) { return s_eo ? i >= BX && i <= RB : i >= RS; }
+static int is_button(int i) { return (i > STICK && i < START) || i >= LP; }
 static void layout(int x, int y, int w, int h, int strip, int W, int H)
 {
     int i, b = h * 17 / 100, g = b * 12 / 100, m = h * 4 / 100, bx, by, s = h * 42 / 100, th = h * 7 / 100, tw = th * 22 / 10;
@@ -264,6 +285,7 @@ static void pad_out(void)
     for (i = BX; i < N; i++) if (s_down[i]) g.wButtons |= K[i].bit;
     if (s_down[RT]) g.bRightTrigger = 255;
     if (s_down[LT]) g.bLeftTrigger = 255;
+    for (i = 0; i < 6; i++) if (s_down[LP + i]) { BYTE *t = i < 3 ? &g.bRightTrigger : &g.bLeftTrigger; if (HIT[i].press > *t) *t = HIT[i].press; }
     if (s_down[STICK] && s_sx * s_sx + s_sy * s_sy > 0.05f) {           /* eight ways, each an eighth of the round */
         int d = (int)floorf(atan2f(-s_sy, s_sx) * 4.0f / 3.14159265f + 0.5f) & 7;
         static const WORD W8[8] = { XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_LEFT,
@@ -275,8 +297,10 @@ static void pad_out(void)
         }
     }
     if (s_down[ROLL]) g.wButtons |= XINPUT_GAMEPAD_X;
-    if (s_down[RS] && s_rx * s_rx + s_ry * s_ry > 0.12f) {              /* four ways: one special move each */
-        if (fabsf(s_rx) > fabsf(s_ry)) g.sThumbRX = s_rx > 0 ? 32767 : -32767; else g.sThumbRY = s_ry < 0 ? 32767 : -32767;
+    if (s_down[RS] && s_rx * s_rx + s_ry * s_ry > 0.2f) {               /* a move on each of eight ways, many fighters' supers on the diagonals: a narrow place, so near one is on it */
+        float a = atan2f(-s_ry, s_rx), q = 0.78539816f, e = floorf(a / q + 0.5f) * q;
+        if (fabsf(a - e) < 0.21f) a = e;
+        g.sThumbRX = (SHORT)(32767 * cosf(a)); g.sThumbRY = (SHORT)(32767 * sinf(a));
     }
     sdl3pad_set_touch(s_show, &g);
     s_changed = 1;
@@ -456,13 +480,18 @@ int port_touch_finger(uint64_t id, int x, int y, int what)
     if (what < 0) s_f[slot].on = 0;
     else if (k == STICK) { s_sx = ((float)(x - s_c[k].x) - (float)s_c[k].w / 2) / ((float)s_c[k].w / 2); s_sy = ((float)(y - s_c[k].y) - (float)s_c[k].h / 2) / ((float)s_c[k].h / 2); }
     else if (k == RS) { s_rx = ((float)(x - s_c[k].x) - (float)s_c[k].w / 2) / ((float)s_c[k].w / 2); s_ry = ((float)(y - s_c[k].y) - (float)s_c[k].h / 2) / ((float)s_c[k].h / 2); }
-    else if (k < START && (i = at(x, y)) > STICK && i < START) s_f[slot].k = i;       /* a finger slides from button to button */
+    else if (is_button(k) && (i = at(x, y)) >= 0 && is_button(i)) s_f[slot].k = i;       /* a finger slides from button to button */
     memset(s_down, 0, sizeof s_down);
     for (i = 0; i < 10; i++) if (s_f[i].on) s_down[s_f[i].k] = 1;
     pad_out();
     return menu ? menu : 1;
 }
 
+int port_touch_where(int k, SDL_Rect *r)                         /* tests (window.c): a control's place */
+{
+    if (k < 0 || k >= NN || !s_c[k].w || hidden_eo(k)) return 0;
+    r->x = s_c[k].x; r->y = s_c[k].y; r->w = s_c[k].w; r->h = s_c[k].h; return 1;
+}
 int port_touch_tick(void)
 {
     static int touch = -1;
@@ -485,6 +514,7 @@ int port_touch_tick(void)
         if (s_edit) e = 0;
         if (e != was) {
             was = e; s_eo = e >> 1 & 1; s_changed = 1;
+            if (getenv("CVS2_FINGERS")) fprintf(stderr, "[TOUCH] %u ms: %s\n", (unsigned)SDL_GetTicks(), s_eo ? "EO-ISM" : "all buttons");
             memset(s_down, 0, sizeof s_down);
             for (i = 0; i < 10; i++) if (s_f[i].on) { if (hidden_eo(s_f[i].k)) s_f[i].on = 0; else s_down[s_f[i].k] = 1; }
             pad_out();
@@ -542,7 +572,7 @@ int port_touch_pics(TouchPic *o, int x, int y, int w, int h, int strip, int W, i
         }
         if (i == RS && s_knob2.px[0]) {
             float l = sqrtf(s_rx * s_rx + s_ry * s_ry), f = s_down[RS] ? (l > 0.62f ? 0.62f / l : 1) : 0;
-            memset(&o[n], 0, sizeof o[n]); o[n].a = s_fade; o[n].id = 120; o[n].w = o[n].h = s_knob2.w; o[n].px = s_knob2.px[0];
+            memset(&o[n], 0, sizeof o[n]); o[n].a = s_fade; o[n].id = 130; o[n].w = o[n].h = s_knob2.w; o[n].px = s_knob2.px[0];
             o[n].x = c->x + c->w / 2 + (int)(s_rx * f * (float)c->w / 2) - s_knob2.w / 2; o[n].y = c->y + c->h / 2 + (int)(s_ry * f * (float)c->h / 2) - s_knob2.h / 2; o[n++].version = s_knob2.version;
         }
     }

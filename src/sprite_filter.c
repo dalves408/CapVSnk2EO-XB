@@ -30,10 +30,11 @@
 #include <stdio.h>
 #include <string.h>
 #include "sprite_filter.h"
+#define SF_EDGE 12.0f                                   /* sprite_scale.h */
 #include "sprite_filter_hlsl.h"
 
 enum { PS_OMNI, PS_XBR0, PS_XBR1, PS_SFX0, PS_SFX1, PS_SFX2, PS_SFX3, PS_SFX4, PS_SMOOTH, PS_SHARPEN, PS_COPY, PS_COUNT };
-enum { T_A, T_B, T_C, T_D, T_E, T_OUT, T_OUT2, T_COUNT };
+enum { T_A, T_B, T_C, T_D, T_E, T_OUT, T_OUT2, T_OLD, T_COUNT };
 
 typedef struct { ID3D11Texture2D *tex; ID3D11RenderTargetView *rtv; ID3D11ShaderResourceView *srv; uint32_t w, h; DXGI_FORMAT fmt; } Tg;
 
@@ -46,7 +47,8 @@ static ID3D11Buffer *s_cb;
 static ID3D11SamplerState *s_point, *s_linear;
 static ID3D11BlendState *s_premult;
 static ID3D11RasterizerState *s_rs;
-static Tg s_t[T_COUNT];
+static Tg s_ta[3][T_COUNT], *s_t = s_ta[0];            /* for each width a layer can have: 320, 640, the old pixels' 390 */
+static float s_vx, s_vw;                                /* a pass over more than its target: where it begins, how wide */
 static int s_failed;
 
 static const char s_vs_src[] =
@@ -102,7 +104,7 @@ int sprite_filter_init(ID3D11Device *dev, ID3D11DeviceContext *ctx)
     bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     ID3D11Device_CreateBlendState(dev, &bl, &s_premult);
     memset(&rd, 0, sizeof rd);
-    rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
+    rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE; rd.ScissorEnable = TRUE;
     ID3D11Device_CreateRasterizerState(dev, &rd, &s_rs);
     s_failed = !(s_vs && s_cb && s_point && s_linear && s_premult && s_rs);
     return !s_failed;
@@ -130,6 +132,14 @@ static Tg *target(int id, uint32_t w, uint32_t h, DXGI_FORMAT fmt)
     return t;
 }
 
+/* The pixels of a target dw x dh (at ox, oy) that the run's part needs, with `edge` of the source layer's w x h around it. */
+static void cut_of(int *o, const float *box, float edge, uint32_t w, uint32_t h, uint32_t dw, uint32_t dh, float ox, float oy)
+{
+    const float a[4] = { ox + (box[0] - edge / (float)w) * (float)dw, oy + (box[1] - edge / (float)h) * (float)dh, ox + (box[2] + edge / (float)w) * (float)dw + 1, oy + (box[3] + edge / (float)h) * (float)dh + 1 };
+    int i;
+    for (i = 0; i < 4; i++) o[i] = a[i] < 0 ? 0 : a[i] > 16384 ? 16384 : (int)a[i];
+}
+static float s_box[4]; static uint32_t s_lw, s_lh;     /* the run's part, of a layer so large */
 static ID3D11DepthStencilView *s_o_depth; static float s_o_z, s_o_x, s_o_y; static ID3D11DepthStencilState *s_o_dss;      /* the last pass, over the picture */
 /* One full-screen pass. a: t0, b: t1. src size goes in src.xy, 1/size in src.zw; output size in dst.xy, 1/width in dst.z. */
 static void pass(int ps, ID3D11RenderTargetView *rtv, uint32_t dw, uint32_t dh, ID3D11ShaderResourceView *a, ID3D11ShaderResourceView *b,
@@ -159,8 +169,10 @@ static void pass(int ps, ID3D11RenderTargetView *rtv, uint32_t dw, uint32_t dh, 
       ID3D11DeviceContext_OMSetDepthStencilState(s_c, blend && s_o_depth ? s_o_dss : none_, 0); }
     ID3D11DeviceContext_RSSetState(s_c, s_rs);
     vp.TopLeftX = vp.TopLeftY = 0; vp.Width = (float)dw; vp.Height = (float)dh; vp.MinDepth = 0; vp.MaxDepth = 1;
+    if (s_vw > 0) { vp.TopLeftX = s_vx; vp.Width = s_vw; }
     if (blend) { vp.TopLeftX = s_o_x; vp.TopLeftY = s_o_y; vp.MinDepth = vp.MaxDepth = s_o_z < 0 ? 0 : s_o_z > 1 ? 1 : s_o_z; }
     ID3D11DeviceContext_RSSetViewports(s_c, 1, &vp);
+    { D3D11_RECT r; int q[4]; cut_of(q, s_box, blend ? 4.0f : SF_EDGE, s_lw, s_lh, dw, dh, blend ? s_o_x : 0, blend ? s_o_y : 0); r.left = q[0]; r.top = q[1]; r.right = q[2]; r.bottom = q[3]; ID3D11DeviceContext_RSSetScissorRects(s_c, 1, &r); }
     ID3D11DeviceContext_IASetInputLayout(s_c, NULL);
     ID3D11DeviceContext_IASetPrimitiveTopology(s_c, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11DeviceContext_VSSetShader(s_c, s_vs, NULL, 0);
@@ -173,14 +185,29 @@ static void pass(int ps, ID3D11RenderTargetView *rtv, uint32_t dw, uint32_t dh, 
     ID3D11DeviceContext_OMSetRenderTargets(s_c, 0, NULL, NULL);
 }
 
-void sprite_filter_run(ID3D11ShaderResourceView *layer, uint32_t w, uint32_t h, ID3D11RenderTargetView *dst, uint32_t dw, uint32_t dh,
+void sprite_filter_run(ID3D11ShaderResourceView *layer, uint32_t w, uint32_t h, int steps, const float *box, ID3D11RenderTargetView *dst, uint32_t dw, uint32_t dh,
                        int filter, int smooth, int sharpen, ID3D11DepthStencilView *depth, float z, float ox, float oy)
 {
     const DXGI_FORMAT rgba8 = DXGI_FORMAT_R8G8B8A8_UNORM, flt = DXGI_FORMAT_R32G32B32A32_FLOAT;
     static const float k_smooth[3] = { 0, 0.45f, 0.9f }, k_sharp[3] = { 0, 0.35f, 0.85f };
     ID3D11ShaderResourceView *cur = layer;
     uint32_t cw = w, ch = h;
-    Tg *out = target(T_OUT, dw, dh, rgba8);
+    Tg *out;
+    s_t = s_ta[steps <= 0 ? 2 : w > 320 ? 1 : 0];
+    if (box[2] <= box[0] || box[3] <= box[1]) return;
+    memcpy(s_box, box, sizeof s_box); s_lw = w; s_lh = h;
+    if (steps <= 0) {                                   /* old pixel k is 5/3 of the layer's wide: its middle lies in columns 0, 2 and 4 of five */
+        static const float none[4] = { 0, 0, 0, 0 };
+        Tg *o = target(T_OLD, 390, h, rgba8);
+        if (!o) return;
+        ID3D11DeviceContext_ClearRenderTargetView(s_c, o->rtv, none);
+        s_vx = (float)-steps * 0.6f; s_vw = (float)w * 0.6f; s_lw = 390;
+        s_box[0] = (s_box[0] * s_vw + s_vx) / 390.0f; s_box[2] = (s_box[2] * s_vw + s_vx) / 390.0f;
+        pass(PS_COPY, o->rtv, 390, h, layer, NULL, w, h, 0, s_point, 0, 0);
+        s_vw = 0;
+        ox += (float)steps * (float)dw / (float)w; dw = dw * 65 / 64; layer = cur = o->srv; w = cw = 390;
+    }
+    out = target(T_OUT, dw, dh, rgba8);
     if (!out) return;
     s_o_depth = depth; s_o_z = z; s_o_x = ox; s_o_y = oy;
 

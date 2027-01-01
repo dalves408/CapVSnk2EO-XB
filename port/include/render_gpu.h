@@ -25,7 +25,7 @@ SDL_GPUTexture *port_frame_take(uint32_t *w, uint32_t *h, int *fresh);
 typedef void (*PortUpload)(SDL_GPUTexture *t, uint32_t w, uint32_t h, uint32_t level, const void *px, uint32_t bytes);
 SDL_GPUTexture *port_pack_texture(const uint32_t *argb, uint32_t w, uint32_t h, PortUpload up);     /* pack.c: the hi-res picture for this one, or NULL */
 void port_pack_take_rescan(void);
-void port_sprite_filter(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *layer, uint32_t w, uint32_t h, SDL_GPUTexture *dst, uint32_t dw, uint32_t dh,
+void port_sprite_filter(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *layer, uint32_t w, uint32_t h, int steps, const float *box, SDL_GPUTexture *dst, uint32_t dw, uint32_t dh,
                         int filter, int smooth, int sharpen, SDL_GPUTexture *ds, SDL_GPUTextureFormat dsfmt, float z, float ox, float oy);
 void port_window_wake(void);                               /* any thread: a new frame, or something over it changed */
 void port_window_frame(void);                              /* the graphics thread: a new frame of the game */

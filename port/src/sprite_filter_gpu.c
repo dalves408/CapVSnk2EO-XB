@@ -7,8 +7,8 @@
 #include "../shaders/spirv.h"
 
 enum { OFF, XBR, OMNISCALE, SCALEFX };      /* SPRITE_FILTER_... */
-enum { PS_OMNI, PS_XBR0, PS_XBR1, PS_SFX0, PS_SFX1, PS_SFX2, PS_SFX3, PS_SFX4, PS_SMOOTH, PS_SHARPEN, PS_COPY, PS_COUNT };
-enum { T_A, T_B, T_C, T_D, T_E, T_OUT, T_OUT2, T_COUNT };
+enum { PS_OMNI, PS_XBR0, PS_XBR1, PS_SFX0, PS_SFX1, PS_SFX2, PS_SFX3, PS_SFX4, PS_SMOOTH, PS_SHARPEN, PS_COPY, PS_OLD, PS_COUNT };         /* PS_OLD: PS_COPY, not blended */
+enum { T_A, T_B, T_C, T_D, T_E, T_OUT, T_OUT2, T_OLD, T_COUNT };
 #define RGBA8 SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
 #define FLT   SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT
 #define PIC   SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM
@@ -16,11 +16,12 @@ enum { T_A, T_B, T_C, T_D, T_E, T_OUT, T_OUT2, T_COUNT };
 typedef struct { SDL_GPUTexture *tex; uint32_t w, h; SDL_GPUTextureFormat fmt; } Tg;
 #define S(n) { n, sizeof n }
 static const struct { const uint32_t *code; size_t size; } k_src[PS_COUNT] = { S(spv_sf_omni), S(spv_sf_xbr0), S(spv_sf_xbr1), S(spv_sf_sfx0), S(spv_sf_sfx1),
-    S(spv_sf_sfx2), S(spv_sf_sfx3), S(spv_sf_sfx4), S(spv_sf_smooth), S(spv_sf_sharpen), S(spv_sf_copy) };
+    S(spv_sf_sfx2), S(spv_sf_sfx3), S(spv_sf_sfx4), S(spv_sf_smooth), S(spv_sf_sharpen), S(spv_sf_copy), S(spv_sf_copy) };
 static SDL_GPUGraphicsPipeline *s_pipe[PS_COUNT];
 static SDL_GPUShader *s_vs;
 static SDL_GPUSampler *s_point, *s_linear;
-static Tg s_t[T_COUNT];
+static Tg s_ta[3][T_COUNT], *s_t = s_ta[0];        /* for each width a layer can have: src/sprite_filter.c */
+static float s_vx, s_vw;
 static int s_failed;
 
 static SDL_GPUGraphicsPipeline *s_over;             /* PS_COPY with the picture's depth */
@@ -71,6 +72,15 @@ static Tg *target(int id, uint32_t w, uint32_t h, SDL_GPUTextureFormat fmt)
 }
 
 /* One full-screen pass; the numbers a shader gets are src/sprite_filter.c's. */
+/* The pixels of a target dw x dh (at ox, oy) that the run's part needs, with `edge` of the source layer's w x h around it. */
+static void cut_of(int *o, const float *box, float edge, uint32_t w, uint32_t h, uint32_t dw, uint32_t dh, float ox, float oy)
+{
+    const float a[4] = { ox + (box[0] - edge / (float)w) * (float)dw, oy + (box[1] - edge / (float)h) * (float)dh, ox + (box[2] + edge / (float)w) * (float)dw + 1, oy + (box[3] + edge / (float)h) * (float)dh + 1 };
+    int i;
+    for (i = 0; i < 4; i++) o[i] = a[i] < 0 ? 0 : a[i] > 16384 ? 16384 : (int)a[i];
+}
+static float s_box[4]; static uint32_t s_lw, s_lh; static int s_dw, s_dh;     /* and the picture */
+#define SF_EDGE 12.0f                                   /* src/sprite_scale.h */
 static void pass(SDL_GPUCommandBuffer *cb, int ps, SDL_GPUTexture *dst, SDL_GPUTextureFormat fmt, uint32_t dw, uint32_t dh, SDL_GPUTexture *a, SDL_GPUTexture *b,
                  uint32_t sw, uint32_t sh, SDL_GPUSampler *smp, float extra, float radius)
 {
@@ -82,7 +92,7 @@ static void pass(SDL_GPUCommandBuffer *cb, int ps, SDL_GPUTexture *dst, SDL_GPUT
     SDL_GPURenderPass *rp;
     if (!p) return;
     memset(&ct, 0, sizeof ct);
-    ct.texture = dst; ct.store_op = SDL_GPU_STOREOP_STORE; ct.load_op = ps == PS_COPY ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_DONT_CARE;
+    ct.texture = dst; ct.store_op = SDL_GPU_STOREOP_STORE; ct.load_op = ps == PS_COPY ? SDL_GPU_LOADOP_LOAD : ps == PS_OLD ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
     ct.cycle = ps != PS_COPY;
     t[0].texture = a; t[1].texture = b ? b : a; t[0].sampler = t[1].sampler = smp ? smp : s_point;
     memset(&dt, 0, sizeof dt);
@@ -90,6 +100,11 @@ static void pass(SDL_GPUCommandBuffer *cb, int ps, SDL_GPUTexture *dst, SDL_GPUT
     rp = SDL_BeginGPURenderPass(cb, &ct, 1, ps == PS_COPY && s_o.ds ? &dt : NULL);
     SDL_BindGPUGraphicsPipeline(rp, p);
     if (ps == PS_COPY) { SDL_GPUViewport vp = { s_o.x, s_o.y, (float)dw, (float)dh, s_o.z, s_o.z }; SDL_SetGPUViewport(rp, &vp); }
+    if (ps == PS_OLD) { SDL_GPUViewport vp = { s_vx, 0, s_vw, (float)dh, 0, 1 }; SDL_SetGPUViewport(rp, &vp); }
+    {   SDL_Rect r; int q[4]; const int last = ps == PS_COPY;
+        cut_of(q, s_box, last ? 4.0f : SF_EDGE, s_lw, s_lh, dw, dh, last ? s_o.x : 0, last ? s_o.y : 0);
+        if (last) { if (q[2] > s_dw) q[2] = s_dw; if (q[3] > s_dh) q[3] = s_dh; } else { if (q[2] > (int)dw) q[2] = (int)dw; if (q[3] > (int)dh) q[3] = (int)dh; }
+        r.x = q[0]; r.y = q[1]; r.w = q[2] > q[0] ? q[2] - q[0] : 0; r.h = q[3] > q[1] ? q[3] - q[1] : 0; SDL_SetGPUScissor(rp, &r); }
     SDL_BindGPUFragmentSamplers(rp, 0, t, 2);
     SDL_PushGPUVertexUniformData(cb, 0, quad, sizeof quad);
     SDL_PushGPUFragmentUniformData(cb, 0, u, sizeof u);
@@ -97,12 +112,23 @@ static void pass(SDL_GPUCommandBuffer *cb, int ps, SDL_GPUTexture *dst, SDL_GPUT
     SDL_EndGPURenderPass(rp);
 }
 
-void port_sprite_filter(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *layer, uint32_t w, uint32_t h, SDL_GPUTexture *dst, uint32_t dw, uint32_t dh,
+void port_sprite_filter(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *layer, uint32_t w, uint32_t h, int steps, const float *box, SDL_GPUTexture *dst, uint32_t dw, uint32_t dh,
                         int filter, int smooth, int sharpen, SDL_GPUTexture *ds, SDL_GPUTextureFormat dsfmt, float z, float ox, float oy)
 {
     static const float k_smooth[3] = { 0, 0.45f, 0.9f }, k_sharp[3] = { 0, 0.35f, 0.85f };
     SDL_GPUTexture *cur = layer;
     uint32_t cw = w, ch = h;
+    s_t = s_ta[steps <= 0 ? 2 : w > 320 ? 1 : 0];
+    if (box[2] <= box[0] || box[3] <= box[1]) return;
+    memcpy(s_box, box, sizeof s_box); s_lw = w; s_lh = h; s_dw = (int)dw; s_dh = (int)dh;
+    if (steps <= 0) {
+        Tg *o = target(T_OLD, 390, h, RGBA8);
+        if (!o) return;
+        s_vx = (float)-steps * 0.6f; s_vw = (float)w * 0.6f; s_lw = 390;
+        s_box[0] = (s_box[0] * s_vw + s_vx) / 390.0f; s_box[2] = (s_box[2] * s_vw + s_vx) / 390.0f;
+        pass(cb, PS_OLD, o->tex, RGBA8, 390, h, layer, NULL, w, h, s_point, 0, 0);
+        ox += (float)steps * (float)dw / (float)w; dw = dw * 65 / 64; layer = cur = o->tex; w = cw = 390;
+    }
     s_o.ds = ds; s_o.fmt = dsfmt; s_o.z = z < 0 ? 0 : z > 1 ? 1 : z; s_o.x = ox; s_o.y = oy;
     if (filter == OMNISCALE) {
         Tg *out = target(T_OUT, dw, dh, RGBA8);

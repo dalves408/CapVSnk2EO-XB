@@ -1,5 +1,16 @@
 # Changes
 
+## 1.0.2
+
+- The sprite filters work on Guile, Dhalsim, Sakura, Cammy, Morrigan, Dan and Rolento too. Their pictures are stored in another shape than the others', and the filter left them out.
+- The sprite filters are faster: they work only where a fighter is.
+- Touch controls with EO-ISM: light, medium and heavy punch and kick each have a button (LP MP HP, LK MK HK). Before there was only the hard punch and the hard kick.
+- Touch controls with EO-ISM: the second stick has its diagonals, where many fighters have their super combos. They could not be done by touch before.
+- Touch controls with EO-ISM: the buttons flickered, and a finger on the special moves' stick could be let go. Fixed.
+- Touch controls, phone held upright: the picture stands a little higher where there is room, so that the second stick is not over it.
+- EO-ISM: a controller's D-pad moves the fighter too, not only the left stick.
+- Players with 1.0, 1.0.1 and 1.0.2 can play each other.
+
 ## 1.0.1
 
 - The room server looks for new versions again: in 1.0 it did not know where to look. A 1.0 server has to be replaced by hand once; later ones can update from their web page.

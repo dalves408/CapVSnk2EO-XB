@@ -30,6 +30,7 @@ static unsigned long long gb_qf(void) { static LARGE_INTEGER f; if (!f.QuadPart)
 #include "kernel/nv2a_backend.h"
 #include "cvs2_debug.h"
 #include "sprite_filter.h"
+#include "sprite_scale.h"
 #include "cvs2_icons.h"
 
 extern ptrdiff_t xbox_GetMemoryOffset(void);
@@ -138,6 +139,7 @@ static const char s_hlsl[] =
 #define SAFE_REL(p) do { if (p) { IUnknown_Release((IUnknown *)(p)); (p) = NULL; } } while (0)
 /* Texture-cache entries replaced mid-frame are released two flips later, not while draws that sampled them are still queued. */
 static uint32_t s_frame_for_grave;
+static const char *s_sf_stat;                          /* tests: sf_stat */
 static void gb_defer_rel(void *o) { if (!o) return; if (s_defer_n >= sizeof(s_grave)/sizeof(s_grave[0])) { IUnknown_Release(s_grave[0].o); memmove(&s_grave[0], &s_grave[1], (s_defer_n - 1) * sizeof(s_grave[0])); s_defer_n--; } s_grave[s_defer_n].o = (IUnknown *)o; s_grave[s_defer_n].f = s_frame_for_grave; s_defer_n++; }
 #define DEFER_REL(p) do { if (p) { gb_defer_rel(p); (p) = NULL; } } while (0)
 
@@ -222,7 +224,7 @@ static int gb_ready(void)
     if (s_failed) return 0;
     if (!s_inited) {
         s_inited = 1;
-        s_verbose = getenv("RECOMP_GPU_STATS") != NULL; s_trace = getenv("RECOMP_GPU_TRACE") != NULL; { const char *ta = getenv("RECOMP_GPU_TRACEALL"); s_trace_all = ta != NULL; if (ta && sscanf(ta, "%u-%u", &s_ta_lo, &s_ta_hi) != 2) { s_ta_lo = 0; s_ta_hi = 0xFFFFFFFFu; s_ta_sig = (ta[0] == (char)115); } } s_rb_all = getenv("RECOMP_GPU_SKIPRB") == NULL; /* default: read back every dirty RT (skipping sampled RTs stalled the game) */ s_rb_sync = getenv("RECOMP_GPU_SYNC_RB") != NULL;
+        s_verbose = getenv("RECOMP_GPU_STATS") != NULL; s_sf_stat = getenv("RECOMP_SF_STAT"); s_trace = getenv("RECOMP_GPU_TRACE") != NULL; { const char *ta = getenv("RECOMP_GPU_TRACEALL"); s_trace_all = ta != NULL; if (ta && sscanf(ta, "%u-%u", &s_ta_lo, &s_ta_hi) != 2) { s_ta_lo = 0; s_ta_hi = 0xFFFFFFFFu; s_ta_sig = (ta[0] == (char)115); } } s_rb_all = getenv("RECOMP_GPU_SKIPRB") == NULL; /* default: read back every dirty RT (skipping sampled RTs stalled the game) */ s_rb_sync = getenv("RECOMP_GPU_SYNC_RB") != NULL;
         { const char *c = getenv("RECOMP_GPU_CULL"); if (c && c[0] == '0') s_cull_on = 0; }
         if (!gb_init()) { s_failed = 1; fprintf(stderr, "[GPUBE] init failed\n"); return 0; }
     }
@@ -387,20 +389,38 @@ static Rt *s_sf_rt;
 static ID3D11DepthStencilView *s_sf_mdsv;                /* the picture's own */
 static float s_sf_z, s_sf_px, s_sf_py;                  /* this run's depth and place between two pixels */
 static ID3D11BlendState *s_nocolor;
-static ID3D11Texture2D *s_sf_tex, *s_sf_dtex;
-static ID3D11RenderTargetView *s_sf_rtv;
-static ID3D11ShaderResourceView *s_sf_srv;
-static ID3D11DepthStencilView *s_sf_dsv;
+static struct { ID3D11Texture2D *tex, *dtex; ID3D11RenderTargetView *rtv; ID3D11ShaderResourceView *srv; ID3D11DepthStencilView *dsv; } s_sfl[3];    /* by SF_DOUBLE, SF_FINE */
 static ID3D11BlendState *s_sf_blend;
-static uint32_t s_sf_w, s_sf_h;
-#define SF_W 320u
-#define SF_H 240u
+static int s_sf_kind;                                   /* this run's */
+static SfSteps s_sf_look; static float s_sf_box[4];
 
-static int sf_layer_ready(uint32_t w, uint32_t h)
+/* RECOMP_SF_STAT=<file> (tests): how large the fighters' pieces are drawn and which of them the filter takes, every 300 frames. */
+static struct { int x, y, kind, blend; uint32_t n; } s_sfs[64]; static int s_nsfs; static uint32_t s_sf_runs[3];     /* fine runs: with steps, without */
+static void sf_stat(const Nv2aBatch *b, int kind, uint32_t blend)
+{
+    float ex = 0, ey = 0, tx = 0, ty = 0; uint32_t i, j; int k, x, y, black = (int)blend;
+    for (i = 0; i < 3; i++) for (j = i + 1; j < 3; j++) {
+        const Nv2aVertex *p = &b->vertices[i], *q = &b->vertices[j]; float dx = fabsf(p->x - q->x), dy = fabsf(p->y - q->y), t = fabsf(p->u - q->u) + fabsf(p->v - q->v);
+        if (dx > ex && dy < 0.6f) ex = dx, tx = t; else if (dy > ey && dx < 0.6f) ey = dy, ty = t;
+    }
+    x = tx > 0 ? (int)(ex / tx * 100 + 0.5f) : 0; y = ty > 0 ? (int)(ey / ty * 100 + 0.5f) : 0;
+    for (k = 0; k < s_nsfs; k++) if (s_sfs[k].x == x && s_sfs[k].y == y && s_sfs[k].kind == kind && s_sfs[k].blend == black) break;
+    if (k == s_nsfs) { if (k == 64) k = 63; else { s_nsfs++; s_sfs[k].x = x; s_sfs[k].y = y; s_sfs[k].kind = kind; s_sfs[k].blend = black; } }
+    s_sfs[k].n++;
+}
+static void sf_stat_out(void)
+{
+    static uint32_t n; FILE *f; int k;
+    if (++n % 300 || !(f = fopen(s_sf_stat, "w"))) return;
+    fprintf(f, "steps %u plain %u\n", s_sf_runs[1], s_sf_runs[2]);
+    for (k = 0; k < s_nsfs; k++) fprintf(f, "%d %d kind %d blend %x: %u\n", s_sfs[k].x, s_sfs[k].y, s_sfs[k].kind, s_sfs[k].blend, s_sfs[k].n);
+    fclose(f);
+}
+static int sf_layer_ready(int kind)
 {
     D3D11_TEXTURE2D_DESC td;
-    if (s_sf_tex && s_sf_w == w && s_sf_h == h) return 1;
-    SAFE_REL(s_sf_srv); SAFE_REL(s_sf_rtv); SAFE_REL(s_sf_tex); SAFE_REL(s_sf_dsv); SAFE_REL(s_sf_dtex);
+    if (s_sfl[kind].dsv) return 1;
+    SAFE_REL(s_sfl[kind].srv); SAFE_REL(s_sfl[kind].rtv); SAFE_REL(s_sfl[kind].tex); SAFE_REL(s_sfl[kind].dtex);
     if (!sprite_filter_init(s_dev, s_ctx)) return 0;
     if (!s_sf_blend) {
         D3D11_BLEND_DESC d;
@@ -413,44 +433,29 @@ static int sf_layer_ready(uint32_t w, uint32_t h)
         if (FAILED(ID3D11Device_CreateBlendState(s_dev, &d, &s_sf_blend))) return 0;
     }
     memset(&td, 0, sizeof td);
-    td.Width = w; td.Height = h; td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+    td.Width = SF_W[kind]; td.Height = SF_H; td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
     td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_sf_tex))) return 0;
-    ID3D11Device_CreateRenderTargetView(s_dev, (ID3D11Resource *)s_sf_tex, NULL, &s_sf_rtv);
-    ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)s_sf_tex, NULL, &s_sf_srv);
+    if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_sfl[kind].tex))) return 0;
+    ID3D11Device_CreateRenderTargetView(s_dev, (ID3D11Resource *)s_sfl[kind].tex, NULL, &s_sfl[kind].rtv);
+    ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)s_sfl[kind].tex, NULL, &s_sfl[kind].srv);
     td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-    if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_sf_dtex))) return 0;
-    ID3D11Device_CreateDepthStencilView(s_dev, (ID3D11Resource *)s_sf_dtex, NULL, &s_sf_dsv);
-    s_sf_w = w; s_sf_h = h;
-    return s_sf_rtv && s_sf_srv && s_sf_dsv;
+    if (!s_sfl[kind].rtv || !s_sfl[kind].srv || FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_sfl[kind].dtex))) return 0;
+    ID3D11Device_CreateDepthStencilView(s_dev, (ID3D11Resource *)s_sfl[kind].dtex, NULL, &s_sfl[kind].dsv);
+    return s_sfl[kind].dsv != NULL;
 }
-
-/* Is this batch drawn at the sprite scale, 2 to 1 both ways? A sheet also holds the fighters' shadows and parts drawn at other sizes, which
- * would lose detail in the layer: they stay on the picture. Some tiles are turned: along an edge either u or v runs. */
-static int sf_at_sprite_scale(const Nv2aBatch *b)
-{
-    uint32_t i, j, n = b->count < 6 ? b->count : 6;
-    int seen = 0;
-    for (i = 0; i < n; i++)
-        for (j = i + 1; j < n; j++) {
-            float dx = fabsf(b->vertices[i].x - b->vertices[j].x), dy = fabsf(b->vertices[i].y - b->vertices[j].y);
-            float t = fabsf(b->vertices[i].u - b->vertices[j].u) + fabsf(b->vertices[i].v - b->vertices[j].v), d = dx > dy ? dx : dy, r;
-            if ((dx > 0.6f && dy > 0.6f) || d < 1.0f || t < 0.5f) continue;                 /* a slanted side, or the same point */
-            r = d / t; if (r < 1.96f || r > 2.04f) return 0;
-            seen |= dx > dy ? 1 : 2;
-        }
-    return seen == 3;
-}
-/* Where between two layer pixels a sprite begins: 0 or 1 of the picture's own pixels, sometimes a part of one. */
-static float sf_phase(float v) { return v - 2.0f * floorf(v * 0.5f); }
 
 /* End a run of sprites: filter the layer and lay it over the target it belongs to. */
 static void sf_flush(void)
 {
     if (!s_sf_dirty) return;
     s_sf_dirty = 0;
+    if (s_sf_stat && s_sf_kind == SF_FINE) {
+        static FILE *f; const SfSteps *l = &s_sf_look; int st = sf_steps(l); s_sf_runs[st == 1 ? 2 : 1]++;
+        if (!f) { char p[600]; snprintf(p, sizeof p, "%s.runs", s_sf_stat); f = fopen(p, "w"); }
+        if (f) fprintf(f, "%u %d %u %.2f  %u/%u %u/%u %u/%u %u/%u %u/%u\n", s_frame_for_grave, st, l->n, s_sf_z, l->change[0], l->all[0], l->change[1], l->all[1], l->change[2], l->all[2], l->change[3], l->all[3], l->change[4], l->all[4]);
+    }
     if (s_sf_rt && s_sf_rt->tex)
-        sprite_filter_run(s_sf_srv, s_sf_w, s_sf_h, s_sf_rt->rtv, s_sf_rt->w * (uint32_t)s_scale, s_sf_rt->h * (uint32_t)s_scale, s_sf, s_smooth, s_sharpen,
+        sprite_filter_run(s_sfl[s_sf_kind].srv, SF_W[s_sf_kind], SF_H, s_sf_kind == SF_FINE ? sf_steps(&s_sf_look) : 1, s_sf_box, s_sf_rt->rtv, s_sf_rt->w * (uint32_t)s_scale, s_sf_rt->h * (uint32_t)s_scale, s_sf, s_smooth, s_sharpen,
                           s_sf_mdsv, s_sf_z, floorf(s_sf_px * (float)s_scale + 0.5f) + floorf(0.5f * (float)s_scale), floorf(s_sf_py * (float)s_scale + 0.5f) + floorf(0.5f * (float)s_scale));
 }
 
@@ -1394,21 +1399,24 @@ static void gb_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     rtv = rt->rtv;
     {
         /* Character sprites: the 128x128 sheets the game rewrites as it goes, alpha-blended onto a full-screen target. */
-        int sprite = s_sf && b->texture && b->texture->color == 0x0B && b->texture->width == 128 && b->texture->height == 128
+        int kind = SF_NONE, sprite = s_sf && b->texture && b->texture->color == 0x0B && b->texture->width == 128 && b->texture->height == 128
                      && r->blend_enable && r->blend_src == 0x302 && r->blend_dst == 0x303 && s->width >= 512
-                     && srv != s_white_srv && !s_tex_from_pack && sf_at_sprite_scale(b) && sf_layer_ready(SF_W, SF_H);
+                     && srv != s_white_srv && !s_tex_from_pack && (kind = sf_scale_of(b)) != SF_NONE && sf_layer_ready(kind);
+        if (s_sf_stat && b->texture && b->texture->color == 0x0B && b->texture->width == 128 && b->texture->height == 128 && r->blend_enable && s->width >= 512) sf_stat(b, kind, r->blend_src << 12 | r->blend_dst);
         if (sprite) {
             static const float none[4] = { 0, 0, 0, 0 };
-            float z = b->vertices[0].z / 16777215.0f, px = sf_phase(b->vertices[0].x), py = sf_phase(b->vertices[0].y);
-            if (!s_sf_dirty || s_sf_rt != rt || z != s_sf_z || fabsf(px - s_sf_px) > 0.01f || fabsf(py - s_sf_py) > 0.01f) {
+            float z = b->vertices[0].z / 16777215.0f, px = sf_part(b->vertices[0].x, kind == SF_FINE ? 1.0f : 2.0f), py = sf_part(b->vertices[0].y, 2.0f);
+            if (!s_sf_dirty || s_sf_kind != kind || s_sf_rt != rt || z != s_sf_z || fabsf(px - s_sf_px) > 0.01f || fabsf(py - s_sf_py) > 0.01f) {
                 sf_flush();
-                s_sf_mdsv = ds && r->depth_test_enable ? ds->dsv : NULL; s_sf_z = z; s_sf_px = px; s_sf_py = py;
-                ID3D11DeviceContext_ClearRenderTargetView(s_ctx, s_sf_rtv, none);
-                ID3D11DeviceContext_ClearDepthStencilView(s_ctx, s_sf_dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+                s_sf_mdsv = ds && r->depth_test_enable ? ds->dsv : NULL; s_sf_z = z; s_sf_px = px; s_sf_py = py; s_sf_kind = kind; memset(&s_sf_look, 0, sizeof s_sf_look); sf_box_new(s_sf_box);
+                ID3D11DeviceContext_ClearRenderTargetView(s_ctx, s_sfl[kind].rtv, none);
+                ID3D11DeviceContext_ClearDepthStencilView(s_ctx, s_sfl[kind].dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
                 s_sf_rt = rt;
                 s_sf_dirty = 1;
             }
-            rtv = s_sf_rtv;
+            sf_box_add(s_sf_box, b, s_sf_px, s_sf_py);
+            if (kind == SF_FINE) sf_look(&s_sf_look, b, (const uint8_t *)xbox_GetMemoryOffset());
+            rtv = s_sfl[kind].rtv;
             bs = s_sf_blend;
             layer_draw = 1;
             {   /* one sprite pixel to one layer pixel: no filtering on the way in */
@@ -1420,7 +1428,7 @@ static void gb_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
             sf_flush();
         }
     }
-    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &rtv, layer_draw ? s_sf_dsv : (ds ? ds->dsv : NULL));
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &rtv, layer_draw ? s_sfl[s_sf_kind].dsv : (ds ? ds->dsv : NULL));
     ID3D11DeviceContext_OMSetBlendState(s_ctx, bs, bf, 0xFFFFFFFFu);
     ID3D11DeviceContext_OMSetDepthStencilState(s_ctx, dss, r->stencil_ref & 0xFF);
     ID3D11DeviceContext_RSSetState(s_ctx, s_rs);
@@ -1429,9 +1437,9 @@ static void gb_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
      * the full-screen copy quad (0.5..640.5 onto texels 0..639) also only lands on texel centres with it (menu text measured
      * ~5% sharper). So the NV2A samples like D3D9 (centres on integers) for these pre-transformed draws. */
     { static float po = -1.0f; if (po < 0) { const char *e = getenv("RECOMP_GPU_PIXOFS"); po = e ? (float)atof(e) : 0.5f; if (po < 0) po = 0; }
-      if (layer_draw) { vp.TopLeftX = -s_sf_px * 0.5f; vp.TopLeftY = -s_sf_py * 0.5f; }
+      if (layer_draw) { vp.TopLeftX = -s_sf_px * (float)SF_W[s_sf_kind] / 640.0f; vp.TopLeftY = -s_sf_py * 0.5f; }
       else vp.TopLeftX = vp.TopLeftY = po * (float)s_scale; }
-    vp.Width = layer_draw ? (float)SF_W : (float)(s->width * (uint32_t)s_scale); vp.Height = layer_draw ? (float)SF_H : (float)(s->height * (uint32_t)s_scale); vp.MinDepth = 0; vp.MaxDepth = 1;
+    vp.Width = layer_draw ? (float)SF_W[s_sf_kind] : (float)(s->width * (uint32_t)s_scale); vp.Height = layer_draw ? (float)SF_H : (float)(s->height * (uint32_t)s_scale); vp.MinDepth = 0; vp.MaxDepth = 1;
     ID3D11DeviceContext_RSSetViewports(s_ctx, 1, &vp);
     ID3D11DeviceContext_IASetInputLayout(s_ctx, s_il);
     ID3D11DeviceContext_IASetPrimitiveTopology(s_ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -1599,6 +1607,7 @@ static void grab_frame(Rt *rt)
 
 static void publish_frame(void)
 {
+    if (s_sf_stat) sf_stat_out();
     uint32_t va = g_nv2a_flip_va;
     int i;
     Rt *rt = NULL;

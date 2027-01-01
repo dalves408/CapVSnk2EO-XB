@@ -150,6 +150,17 @@ static int row_control(const xbox_key_row *r)
 int (*xbox_key_remap)(size_t row, int slot, int vk);
 int (*xbox_key_dpad_walks)(void);
 
+/* The d-pad moves the left stick too while the title says so and the stick is at rest (a pad's never lies at exactly 0). */
+void xbox_InputDpadWalks(XBOX_INPUT_STATE *st)
+{
+    const WORD d = st->Gamepad.wButtons & (XBOX_GAMEPAD_DPAD_LEFT | XBOX_GAMEPAD_DPAD_RIGHT | XBOX_GAMEPAD_DPAD_UP | XBOX_GAMEPAD_DPAD_DOWN);
+    const int x = st->Gamepad.sThumbLX, y = st->Gamepad.sThumbLY;
+    if (!d || !xbox_key_dpad_walks || x > 9000 || x < -9000 || y > 9000 || y < -9000 || !xbox_key_dpad_walks())
+        return;
+    st->Gamepad.sThumbLX = (SHORT)(32767 * (!!(d & XBOX_GAMEPAD_DPAD_RIGHT) - !!(d & XBOX_GAMEPAD_DPAD_LEFT)));
+    st->Gamepad.sThumbLY = (SHORT)(32767 * (!!(d & XBOX_GAMEPAD_DPAD_UP) - !!(d & XBOX_GAMEPAD_DPAD_DOWN)));
+}
+
 void xbox_InputKeyboardBindings(InputBindings *b)
 {
     memset(b, 0, sizeof *b);
@@ -182,11 +193,7 @@ void xbox_InputKeyboardState(XBOX_INPUT_STATE *out)
      * these as a pressure never sees a press if they are 1), stick keys
      * are full deflection and opposite keys cancel. */
     xbox_InputMap_KeysResolve(&b, down, &out->Gamepad);
-    if (xbox_key_dpad_walks && !out->Gamepad.sThumbLX && !out->Gamepad.sThumbLY && xbox_key_dpad_walks()) {
-        const WORD d = out->Gamepad.wButtons;
-        out->Gamepad.sThumbLX = (SHORT)(32767 * (!!(d & XBOX_GAMEPAD_DPAD_RIGHT) - !!(d & XBOX_GAMEPAD_DPAD_LEFT)));
-        out->Gamepad.sThumbLY = (SHORT)(32767 * (!!(d & XBOX_GAMEPAD_DPAD_UP) - !!(d & XBOX_GAMEPAD_DPAD_DOWN)));
-    }
+    xbox_InputDpadWalks(out);
 
     /* The title's input layer looks for button edges, so the packet number
      * has to move whenever the state does or a press is never noticed. */

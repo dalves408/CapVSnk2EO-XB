@@ -11,6 +11,7 @@
 #include "cvs2_icons.h"
 #include "port.h"
 #include "render_gpu.h"
+#include "sprite_scale.h"
 #include "../shaders/spirv.h"
 
 extern int cvs2_pack_count(void);
@@ -35,7 +36,8 @@ typedef struct {
     int kind;
     SDL_GPUTexture *rt, *ds;
     uint32_t w, h;                                  /* the target's size as the game sees it */
-    int layer;                                      /* drawn into the sprite layer */
+    float box[4];                                   /* C_FILTER: sf_box_add */
+    int layer, steps;                               /* drawn into the sprite layer: SF_DOUBLE or SF_FINE; C_FILTER: sf_steps */
     uint32_t flags, argb, zst;                      /* clear */
     SDL_GPUGraphicsPipeline *pipe; SDL_GPUSampler *smp; SDL_GPUTexture *tex; FragU u; uint32_t first, count, bcolor, sref;
     float z, px, py;                                /* C_FILTER, and a draw into the layer: the run's depth and place between two pixels */
@@ -73,14 +75,13 @@ static volatile int s_want_scale = 1, s_want_hires = 1, s_want_sf, s_want_smooth
 static int s_hires = 1;
 /* The sprite layer (gpu_backend.c explains it): with the F1 sprite filter on, a run of character sprites goes to a clear
  * image of its own, one pixel to a sprite's pixel, which is filtered and laid over the picture when the run ends. */
-#define SF_W 320u
-#define SF_H 240u
 static int s_sf, s_smooth, s_sharpen, s_sf_dirty;
 static Rt *s_sf_rt;
 static SDL_GPUTexture *s_sf_mds;                    /* the picture's own depth */
 static float s_sf_z, s_sf_px, s_sf_py;
 static Cmd *s_sf_pend; static uint32_t s_sf_np, s_sf_cp;      /* the run's sprites again for that depth alone; after the run, for a change of target costs a phone a lot */
-static SDL_GPUTexture *s_sf_tex, *s_sf_ds;
+static SDL_GPUTexture *s_sf_tex[3], *s_sf_ds[3];     /* by SF_DOUBLE, SF_FINE */
+static int s_sf_kind; static SfSteps s_sf_look; static float s_sf_box[4];      /* this run's */
 static int s_from_pack;                             /* the texture get_tex gave last */
 static uint32_t st_draws, st_tris, st_decodes, st_passes, st_skips;
 
@@ -605,30 +606,11 @@ static SDL_GPUTexture *icons_tex(const Nv2aBatch *b, float *du, float *dv, float
 
 static void play(int flip);
 
-/* Is this batch drawn at the sprite scale, 2 to 1 both ways? A sheet also holds the fighters' shadows and parts drawn at other sizes, which
- * would lose detail in the layer: they stay on the picture. Some tiles are turned: along an edge either u or v runs. */
-static int sf_at_sprite_scale(const Nv2aBatch *b)
+static int sf_layer_ready(int kind)
 {
-    uint32_t i, j, n = b->count < 6 ? b->count : 6;
-    int seen = 0;
-    for (i = 0; i < n; i++)
-        for (j = i + 1; j < n; j++) {
-            float dx = fabsf(b->vertices[i].x - b->vertices[j].x), dy = fabsf(b->vertices[i].y - b->vertices[j].y);
-            float t = fabsf(b->vertices[i].u - b->vertices[j].u) + fabsf(b->vertices[i].v - b->vertices[j].v), d = dx > dy ? dx : dy, r;
-            if ((dx > 0.6f && dy > 0.6f) || d < 1.0f || t < 0.5f) continue;                 /* a slanted side, or the same point */
-            r = d / t; if (r < 1.96f || r > 2.04f) return 0;
-            seen |= dx > dy ? 1 : 2;
-        }
-    return seen == 3;
-}
-/* Where between two layer pixels a sprite begins: 0 or 1 of the picture's own pixels, sometimes a part of one. */
-static float sf_phase(float v) { return v - 2.0f * floorf(v * 0.5f); }
-
-static int sf_layer_ready(void)
-{
-    if (!s_sf_tex) s_sf_tex = port_gpu_texture(SF_W, SF_H, FMT, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 1);
-    if (!s_sf_ds) s_sf_ds = port_gpu_texture(SF_W, SF_H, s_dsfmt, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, 1);
-    return s_sf_tex && s_sf_ds;
+    if (!s_sf_tex[kind]) s_sf_tex[kind] = port_gpu_texture(SF_W[kind], SF_H, FMT, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 1);
+    if (!s_sf_ds[kind]) s_sf_ds[kind] = port_gpu_texture(SF_W[kind], SF_H, s_dsfmt, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, 1);
+    return s_sf_tex[kind] && s_sf_ds[kind];
 }
 
 /* The run of sprites is over: the layer, filtered, over the target it belongs to. */
@@ -640,7 +622,7 @@ static void sf_flush(void)
     if (!s_sf_rt || !s_sf_rt->tex) { s_sf_np = 0; return; }
     { uint32_t i; for (i = 0; i < s_sf_np; i++) { c = cmd_new(C_DRAW); *c = s_sf_pend[i]; } s_sf_np = 0; }
     c = cmd_new(C_FILTER);
-    c->rt = s_sf_rt->tex; c->ds = s_sf_mds; c->w = s_sf_rt->w; c->h = s_sf_rt->h; c->z = s_sf_z; c->px = s_sf_px; c->py = s_sf_py;
+    c->rt = s_sf_rt->tex; c->ds = s_sf_mds; c->w = s_sf_rt->w; c->h = s_sf_rt->h; c->z = s_sf_z; c->px = s_sf_px; c->py = s_sf_py; c->layer = s_sf_kind; c->steps = s_sf_kind == SF_FINE ? sf_steps(&s_sf_look) : 1; memcpy(c->box, s_sf_box, sizeof c->box);
 }
 
 /* Depth and stencil cleared between two draws, which the game does four times in a fight's frame. A clear begins a new pass, and a phone's
@@ -768,15 +750,17 @@ static void g_draw(const Nv2aSurface *s, const Nv2aBatch *b)
     /* Character sprites: the 128x128 sheets the game rewrites as it goes, alpha-blended onto a full-screen target. */
     if (s_sf && b->texture && b->texture->color == 0x0B && b->texture->width == 128 && b->texture->height == 128
         && r->blend_enable && r->blend_src == 0x302 && r->blend_dst == 0x303 && s->width >= 512
-        && tex != s_white && !s_from_pack && sf_at_sprite_scale(b) && sf_layer_ready()) {
-        float z = b->vertices[0].z / 16777215.0f, px = sf_phase(b->vertices[0].x), py = sf_phase(b->vertices[0].y);
-        if (!s_sf_dirty || s_sf_rt != rt || z != s_sf_z || fabsf(px - s_sf_px) > 0.01f || fabsf(py - s_sf_py) > 0.01f) {
+        && tex != s_white && !s_from_pack && (layer = sf_scale_of(b)) != SF_NONE && (sf_layer_ready(layer) || (layer = 0))) {
+        float z = b->vertices[0].z / 16777215.0f, px = sf_part(b->vertices[0].x, layer == SF_FINE ? 1.0f : 2.0f), py = sf_part(b->vertices[0].y, 2.0f);
+        if (!s_sf_dirty || s_sf_kind != layer || s_sf_rt != rt || z != s_sf_z || fabsf(px - s_sf_px) > 0.01f || fabsf(py - s_sf_py) > 0.01f) {
             sf_flush();
-            s_sf_mds = ds && r->depth_test_enable ? ds->tex : NULL; s_sf_z = z; s_sf_px = px; s_sf_py = py;
-            c = cmd_new(C_CLEAR); c->rt = s_sf_tex; c->ds = s_sf_ds; c->w = SF_W; c->h = SF_H; c->flags = 0xF3; c->argb = 0; c->zst = 0xFFFFFF00u;
+            s_sf_mds = ds && r->depth_test_enable ? ds->tex : NULL; s_sf_z = z; s_sf_px = px; s_sf_py = py; s_sf_kind = layer; memset(&s_sf_look, 0, sizeof s_sf_look); sf_box_new(s_sf_box);
+            c = cmd_new(C_CLEAR); c->rt = s_sf_tex[layer]; c->ds = s_sf_ds[layer]; c->w = SF_W[layer]; c->h = SF_H; c->flags = 0xF3; c->argb = 0; c->zst = 0xFFFFFF00u;
             s_sf_rt = rt; s_sf_dirty = 1;
         }
-        layer = 1; smp0 = smp;
+        sf_box_add(s_sf_box, b, s_sf_px, s_sf_py);
+        if (layer == SF_FINE) sf_look(&s_sf_look, b, (const uint8_t *)xbox_GetMemoryOffset());
+        smp0 = smp;
         smp = get_sampler(1u << 16 | 1u << 24, b->texture->addr_u, b->texture->addr_v);
     } else sf_flush();
     if (textured && !((uint32_t)tw & ((uint32_t)tw - 1)) && !((uint32_t)th & ((uint32_t)th - 1))) {      /* powers of two: the same numbers, without dividing */
@@ -792,7 +776,7 @@ static void g_draw(const Nv2aSurface *s, const Nv2aBatch *b)
         u.aref = (float)ref;
         if ((kind & 3) == 3) u.afunc = func;
     }
-    if (!(pipe = get_pipe(r, layer || ds != NULL, layer, kind)) || !smp || !tex) return;
+    if (!(pipe = get_pipe(r, layer || ds != NULL, layer != 0, kind)) || !smp || !tex) return;
     s_nv += kept;
     if (layer && ds && r->depth_test_enable && r->depth_write && smp0) {
         Nv2aRenderState q = *r; SDL_GPUGraphicsPipeline *dp; Cmd *d1 = s_sf_np ? &s_sf_pend[s_sf_np - 1] : NULL;
@@ -809,11 +793,11 @@ static void g_draw(const Nv2aSurface *s, const Nv2aBatch *b)
     st_draws++; st_tris += kept / 3;
     if (s_ncmd) {       /* the same again: one draw */
         c = &s_cmd[s_ncmd - 1];
-        if (c->kind == C_DRAW && c->rt == (layer ? s_sf_tex : rt->tex) && c->ds == (layer ? s_sf_ds : ds ? ds->tex : NULL) && c->pipe == pipe && c->smp == smp && c->tex == tex
+        if (c->kind == C_DRAW && c->rt == (layer ? s_sf_tex[layer] : rt->tex) && c->ds == (layer ? s_sf_ds[layer] : ds ? ds->tex : NULL) && c->pipe == pipe && c->smp == smp && c->tex == tex
             && c->first + c->count == first && c->bcolor == r->blend_color && c->sref == (r->stencil_ref & 255) && !memcmp(&c->u, &u, sizeof u)) { c->count += kept; return; }
     }
     c = cmd_new(C_DRAW);
-    c->rt = layer ? s_sf_tex : rt->tex; c->ds = layer ? s_sf_ds : ds ? ds->tex : NULL; c->w = rt->w; c->h = rt->h; c->layer = layer; c->pipe = pipe; c->smp = smp; c->tex = tex; c->u = u;
+    c->rt = layer ? s_sf_tex[layer] : rt->tex; c->ds = layer ? s_sf_ds[layer] : ds ? ds->tex : NULL; c->w = rt->w; c->h = rt->h; c->layer = layer; c->pipe = pipe; c->smp = smp; c->tex = tex; c->u = u;
     c->first = first; c->count = kept; c->bcolor = r->blend_color; c->sref = r->stencil_ref & 255;
     if (layer) { c->px = s_sf_px; c->py = s_sf_py; }
     if (s_ncmd > 20000 || s_nv > 1500000) { sf_flush(); play(0); }
@@ -1060,7 +1044,7 @@ static int send_job(Job *J)                 /* 1: there is a new picture for the
         if (!c) break;
         if (c->kind == C_SEED) { blit(cb, c->tex, c->w, c->h, c->rt, JZ(c->w), JZ(c->h)); continue; }
         if (c->kind == C_FILTER) {
-            port_sprite_filter(cb, s_sf_tex, SF_W, SF_H, c->rt, JZ(c->w), JZ(c->h), J->sf, J->smooth, J->sharpen, c->ds, s_dsfmt, c->z,
+            port_sprite_filter(cb, s_sf_tex[c->layer], SF_W[c->layer], SF_H, c->steps, c->box, c->rt, JZ(c->w), JZ(c->h), J->sf, J->smooth, J->sharpen, c->ds, s_dsfmt, c->z,
                                floorf(c->px * J->scale + 0.5f) + floorf(0.5f * J->scale), floorf(c->py * J->scale + 0.5f) + floorf(0.5f * J->scale));
             continue;
         }
@@ -1097,8 +1081,8 @@ pass_open:
                     SDL_GPUViewport vp = { 0.5f * J->scale, 0.5f * J->scale, (float)(JZ(c->w)), (float)(JZ(c->h)), 0.0f, 1.0f };
                     SDL_Rect sc = { 0, 0, (int)(JZ(c->w)), (int)(JZ(c->h)) };
                     if (c->layer) {
-                        vp.x = -0.5f * c->px; vp.y = -0.5f * c->py; vp.w = (float)SF_W; vp.h = (float)SF_H;
-                        sc.w = (int)SF_W; sc.h = (int)SF_H;
+                        vp.x = -c->px * (float)SF_W[c->layer] / 640.0f; vp.y = -0.5f * c->py; vp.w = (float)SF_W[c->layer]; vp.h = (float)SF_H;
+                        sc.w = (int)SF_W[c->layer]; sc.h = (int)SF_H;
                     }
                     SDL_BindGPUVertexBuffers(rp, 0, &bb, 1);
                     SDL_PushGPUVertexUniformData(cb, 0, su, sizeof su);

@@ -42,8 +42,10 @@ Change the buttons in the settings menu: CONTROLS for the game's Button Config, 
 buttons are on the screen, and disappear while you play with a controller.
 
 Before a fight the game asks for **EO-ISM** or **AC-ISM**. AC-ISM is the six buttons above. EO-ISM is the Xbox version's easy way to play:
-the right stick does the special moves, RT punches, LT kicks and X rolls; the other buttons do nothing in the fight. So on a touch screen a
-second stick and ROLL stand there in place of X, Y, A and B. For the six buttons, pick AC-ISM.
+the left stick or the D-pad moves, RT punches, LT kicks, and how far you press them gives light, medium or heavy. The right stick does the
+special moves, another one on each of its eight ways; **super combos** are on them too, once the gauge has enough for one: every
+fighter has one on at least one of the eight, straight down for Ryu, Kyo or Terry, on the diagonals for Cammy, Chun-Li or M. Bison. Try all eight in Training. X rolls; the other buttons do nothing in the fight. On a touch screen LP, MP, HP (punches) and LK, MK, HK (kicks) stand there instead of the six buttons, with a second
+stick for the special moves and ROLL above them. For the six buttons, pick AC-ISM.
 
 | Key | What |
 |---|---|

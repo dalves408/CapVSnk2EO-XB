@@ -287,6 +287,19 @@ static DWORD pad_query(DWORD port, XINPUT_STATE *st)
     DWORD now = GetTickCount(), rc;
 
     cfg_load();
+    {   /* tests: RECOMP_TEST_PAD=<file>, a host pad from "buttons lt rt lx ly rx ry", read again every 4 ms */
+        static const char *f = (const char *)1; static DWORD at; static int v[7];
+        if (f == (const char *)1) f = getenv("RECOMP_TEST_PAD");
+        if (f && !port) {
+            FILE *h;
+            if (now - at >= 4 && (h = fopen(f, "r")) != NULL) { int n[7] = { 0 }; if (fscanf(h, "%i %i %i %i %i %i %i", n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6) == 7) memcpy(v, n, sizeof v); fclose(h); at = now; }
+            memset(st, 0, sizeof *st);
+            st->Gamepad.wButtons = (WORD)v[0]; st->Gamepad.bLeftTrigger = (BYTE)v[1]; st->Gamepad.bRightTrigger = (BYTE)v[2];
+            st->Gamepad.sThumbLX = (SHORT)v[3]; st->Gamepad.sThumbLY = (SHORT)v[4]; st->Gamepad.sThumbRX = (SHORT)v[5]; st->Gamepad.sThumbRY = (SHORT)v[6];
+            st->dwPacketNumber = ++g_last_packet[port]; g_controller_connected[port] = TRUE;
+            return ERROR_SUCCESS;
+        }
+    }
     if (s_inject_on[port]) {
         *st = s_inject[port];
         return ERROR_SUCCESS;
@@ -399,6 +412,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
     }
 
     map_xinput(&xi_state, pState);
+    xbox_InputDpadWalks(pState);
 
     if (dwPort == 0)
         keyboard_merge(pState);

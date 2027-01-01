@@ -448,7 +448,7 @@ int cvs2_eo_fight(void)
 {
     extern int cvs2_net_seat(void);
     int seat = cvs2_net_seat(), me = seat == 0 || seat == 1 ? seat : !s_ism[0];
-    if (!s_ism_at || GetTickCount() - s_ism_at > 300) return 0;
+    if (!s_ism_at || (int32_t)(GetTickCount() - s_ism_at) > 300) return 0;      /* signed: the mark is odd, so it can be a millisecond ahead */
     return s_ism[me] == 2 ? 3 : seat < 0 && (s_ism[0] == 2 || s_ism[1] == 2);
 }
 void cvs2_bot_pre(uint32_t w)

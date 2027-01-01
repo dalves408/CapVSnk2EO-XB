@@ -140,6 +140,7 @@ extern const size_t       xbox_key_map_count;
 extern int (*xbox_key_remap)(size_t row, int slot, int vk);
 /* Asked at every read: nonzero = the d-pad's keys drive the left stick too (a title that ignores the d-pad now). NULL: never. */
 extern int (*xbox_key_dpad_walks)(void);
+void xbox_InputDpadWalks(XBOX_INPUT_STATE *st);
 
 #ifdef __cplusplus
 }

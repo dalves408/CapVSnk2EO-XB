@@ -5,6 +5,7 @@
 #   KEYSTORE / KEYSTORE_PASS / KEY_ALIAS   the signing key (else a debug key made in OUT)
 #   SYNC_ID  the Windows release's sync ID (build_installer.py prints it): an app with another one is refused
 #   DEBUGGABLE=1   a test build: `am start --esa env ...` works, and adb run-as
+#   PKG           a test build under another name, beside the real app (scripts/apk.sh)
 set -e
 APP=$(cd "$(dirname "$0")" && pwd)
 SDK=${ANDROID_SDK:-/opt/android-sdk}; NDK=${ANDROID_NDK:-/opt/android-ndk-r27c}
@@ -17,7 +18,7 @@ $BT/aapt2 compile --dir "$APP/res" -o "$OUT/res.zip"
 # a test build may talk to a server without https on the same device; a release never
 sed -e '' ${DEBUGGABLE:+-e 's/<application /<application android:usesCleartextTraffic="true" /'} "$APP/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
 $BT/aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --version-code $CODE --version-name "$VER" \
-    ${DEBUGGABLE:+--debug-mode} -o "$OUT/unsigned.apk" --java "$OUT/gen" "$OUT/res.zip" --auto-add-overlay
+    ${DEBUGGABLE:+--debug-mode ${PKG:+--rename-manifest-package $PKG}} -o "$OUT/unsigned.apk" --java "$OUT/gen" "$OUT/res.zip" --auto-add-overlay
 javac -nowarn --release 11 -cp "$JAR" -d "$OUT/classes" $(find "$SDL_SRC/android-project/app/src/main/java" "$APP/java" "$OUT/gen" -name '*.java') \
     2> "$OUT/javac.log" || { cat "$OUT/javac.log"; exit 1; }
 $BT/d8 --release --min-api 29 --lib "$JAR" --output "$OUT/stage" $(find "$OUT/classes" -name '*.class')

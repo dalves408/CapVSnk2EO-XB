@@ -279,6 +279,10 @@ static void compose(SDL_GPUCopyPass *cp, uint32_t W, uint32_t H)
         AcquireSRWLockExclusive(&s_wl);
         if (s_border && !s_stretch) item_border(tex_of(cp, ID_BORDER, s_border_v, s_border_w, s_border_h, s_border), s_border_w, s_border_h, &a);
         ReleaseSRWLockExclusive(&s_wl);
+        if (!s_sh && !s_stretch && port_touch_controls()) {  /* held upright: higher where there is room, so that EO-ISM's second stick, above the buttons, is not over it */
+            int up = (int)H - port_touch_strip((int)W, (int)H) * 185 / 100;
+            if (up < (int)H && up >= a.w * 3 / 4 && 2 * up - a.w * 3 / 4 < a.h) a.h = 2 * up - a.w * 3 / 4;
+        }
         if ((t = port_frame_take(&w, &h, &fresh)) != NULL) item_frame(t, w, h, &a, s_stretch, s_upscale);
     }
     port_ui_lock();
@@ -640,6 +644,26 @@ static void script_keys(void)
     SDL_PushEvent(&last); up = SDL_GetTicks() + 80;
 }
 
+/* CVS2_FINGERS=<file> (tests): "<finger 0-3> <control, as touch.c numbers them> <x> <y>" a line, the last two in halves of its size from its middle. */
+static void script_fingers(void)
+{
+    static const char *f = (const char *)1; static struct { int on; float x, y; } was[4]; FILE *h; int id, k, W, H, i, now[4] = { 0 }; float dx, dy;
+    if (f == (const char *)1) f = getenv("CVS2_FINGERS");
+    if (!f || !(h = fopen(f, "r"))) return;
+    SDL_GetWindowSizeInPixels(s_win, &W, &H);
+    while (fscanf(h, "%d %d %f %f", &id, &k, &dx, &dy) == 4) {
+        SDL_Event e; SDL_Rect r;
+        if (id < 0 || id > 3 || !port_touch_where(k, &r)) continue;
+        memset(&e, 0, sizeof e); e.tfinger.fingerID = (SDL_FingerID)(id + 1);
+        e.tfinger.x = ((float)r.x + (float)r.w * (0.5f + dx / 2)) / (float)W; e.tfinger.y = ((float)r.y + (float)r.h * (0.5f + dy / 2)) / (float)H;
+        now[id] = 1;
+        if (was[id].on && was[id].x == e.tfinger.x && was[id].y == e.tfinger.y) continue;
+        e.type = was[id].on ? SDL_EVENT_FINGER_MOTION : SDL_EVENT_FINGER_DOWN; was[id].on = 1; was[id].x = e.tfinger.x; was[id].y = e.tfinger.y; SDL_PushEvent(&e);
+    }
+    fclose(h);
+    for (i = 0; i < 4; i++) if (was[i].on && !now[i]) { SDL_Event e; memset(&e, 0, sizeof e); e.type = SDL_EVENT_FINGER_UP; e.tfinger.fingerID = (SDL_FingerID)(i + 1); e.tfinger.x = was[i].x; e.tfinger.y = was[i].y; was[i].on = 0; SDL_PushEvent(&e); }
+}
+
 static int setting(const char *env, int dflt) { const char *e = getenv(env); return e && *e ? atoi(e) != 0 : dflt; }
 
 static int vk_of(SDL_Keycode k)
@@ -990,7 +1014,7 @@ int port_window_main(int (*guest)(void))
         layer_tell();
 #endif
         if (redraw && !here_lately()) { redraw = 0; present(); }
-        pthread_mutex_lock(&s_pm); shot(); pthread_mutex_unlock(&s_pm); script_keys();
+        pthread_mutex_lock(&s_pm); shot(); pthread_mutex_unlock(&s_pm); script_keys(); script_fingers();
         if (SDL_GetTicks() - t0 >= 1000) {
             Uint64 t = SDL_GetTicks();
             unsigned f = s_flips;
