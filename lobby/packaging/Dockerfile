@@ -16,6 +16,7 @@ FROM debian:bookworm-slim
 ARG VERSION=dev
 # source: GitHub links the registry's package to the repository with it
 LABEL org.opencontainers.image.title="CvS2 room server" \
+      org.opencontainers.image.source="https://github.com/dalves408/CapVSnk2EO-XB" \
       org.opencontainers.image.description="The lobby room for the Capcom vs. SNK 2 EO recomp: a line where the winner stays, spectators, chat, and a web page to run it. No game code." \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"

@@ -133,9 +133,25 @@ public class GameActivity extends SDLActivity {
     /* Before SDL hears of it, and before the surface goes. */
     @Override
     protected void onPause() {
+        mAway = true;
         if (!mBrokenLibraries) Native.pausing();
         super.onPause();
     }
+    /* SDL says neither when leaving and coming back follow each other closely (the two cancel out in its queue), and says
+     * nothing of a pause in a split or floating window. The game stood still from onPause on, for ever: so once this is in
+     * front with its surface, and SDL has had its time, the game is told. */
+    private boolean mAway;
+    private final android.os.Handler mLater = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mFront = new Runnable() { public void run() {
+        if (mAway || mBrokenLibraries || mSurface == null) return;
+        if (!mSurface.getHolder().getSurface().isValid()) { mLater.postDelayed(this, 200); return; }
+        Native.front();
+    } };
+    private void front() { mLater.removeCallbacks(mFront); mLater.postDelayed(mFront, 400); }
+    @Override
+    protected void onResume() { super.onResume(); mAway = false; front(); }
+    @Override
+    public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) front(); }
 
     /* What comes with the game and belongs in the player's folder: put there at the first start of each version. */
     private void ship(String name) {

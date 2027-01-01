@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.1
+
+- The room server looks for new versions again: in 1.0 it did not know where to look. A 1.0 server has to be replaced by hand once; later ones can update from their web page.
+- The room server as a Docker image for PCs and ARM boards, ghcr.io/dalves408/cvs2-lobby, with an Unraid template.
+- Android: after leaving the app and coming back quickly, or after something covered it for a moment, the game stood still for good while the touch controls still moved. Fixed.
+- Android: after the app had been left and opened again, the game could hang between two screens, and its sound break up. Fixed.
+- Android: a problem report now has the game's logs in it.
+- Players with 1.0 and 1.0.1 can play each other.
+
 ## 1.0
 
 The first version.

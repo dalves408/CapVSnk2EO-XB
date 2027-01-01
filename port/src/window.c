@@ -461,11 +461,15 @@ void port_window_frame(void)
 
 /* Android is about to take the window's surface (GameActivity.onPause): the graphics thread's last picture is out first,
  * and it shows none until the window is back. On a surface that is gone it waited for ever. */
+#ifdef __ANDROID__
+extern void port_pins_soon(void);           /* main_posix.c */
+#endif
 void port_window_pausing(void)
 {
     int i;
     s_bg = 1;
 #ifdef __ANDROID__
+    port_pins_soon();
     { Share *s = port_share_room(); if (s) { s->hold = 1; layer_wait(s); } }
 #endif
     for (i = 0; i < 100 && pthread_mutex_trylock(&s_pm); i++) SDL_Delay(5);
@@ -695,15 +699,37 @@ int port_window_background(void) { return s_bg; }
 void port_background_wait(void)
 {
     extern int cvs2_net_session(void);
+    int was = s_bg;
     while (s_bg && !cvs2_net_session()) SDL_Delay(20);
+#ifdef __ANDROID__
+    if (was) { extern void port_pins_wait(void); port_pins_wait(); }
+#endif
+    (void)was;
 }
 static bool SDLCALL life(void *u, SDL_Event *e)
 {
     (void)u;
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) s_bg = 1;
+#ifdef __ANDROID__
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND || e->type == SDL_EVENT_WILL_ENTER_FOREGROUND || e->type == SDL_EVENT_DID_ENTER_FOREGROUND) port_pins_soon();
+#endif
     if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) { s_bg = 0; port_window_wake(); }
     return true;
 }
+
+#ifdef __ANDROID__
+/* In front for a while now, with a surface (GameActivity.front). SDL has said so already, as a rule; where it did not, the
+ * game would wait for ever. */
+void port_window_front(void)
+{
+    if (!s_bg) return;
+    fprintf(stderr, "[WIN] in front again, which SDL did not say: the game goes on\n");
+    s_bg = 0;
+    port_pins_soon();
+    layer_tell();
+    port_window_wake();
+}
+#endif
 
 /* ---- the touch screen: the controls (touch.c) first, then it is the mouse ---- */
 static void press_key(int vk) { SDL_Event k; memset(&k, 0, sizeof k); k.type = SDL_EVENT_KEY_DOWN; k.key.key = SDLK_F1 + (SDL_Keycode)(vk - VK_F1); k.key.scancode = (SDL_Scancode)(SDL_SCANCODE_F1 + (vk - VK_F1)); on_event(&k); k.type = SDL_EVENT_KEY_UP; on_event(&k); }

@@ -12,6 +12,7 @@ final class Native {
     static native void runGame(String base, String[] args, String[] env, int[] fds);
     /* the window is about to lose its surface: no picture is on its way to it when this returns */
     static native void pausing();
+    static native void front();
     /* The window got a new surface. */
     static native void fresh();
     /* how much of the window's foot the keyboard covers, in pixels; -1: this Android does not tell */

@@ -6,6 +6,8 @@
 #include <sched.h>
 #include <ucontext.h>
 #include <pthread.h>
+#include <semaphore.h>
+#include <sys/resource.h>
 #include <dlfcn.h>
 #include <locale.h>
 #include <dirent.h>
@@ -203,10 +205,58 @@ void port_rest_cores(void)
     cpu_set_t s;
     int i;
     if (!xbox_HostThreadMask) return;
+#ifdef __ANDROID__
+    SetThreadAffinityMask(GetCurrentThread(), xbox_HostThreadMask);         /* which remembers it, for port_pins_wait */
+#else
     CPU_ZERO(&s);
     for (i = 0; i < (int)(8 * sizeof xbox_HostThreadMask); i++) if (xbox_HostThreadMask >> i & 1) CPU_SET(i, &s);
     sched_setaffinity(0, sizeof s, &s);
+#endif
 }
+
+#ifdef __ANDROID__
+/* Android forgets which core a thread asked for whenever the app goes to the back or comes to the front (win32_compat.c).
+ * The game's threads then run side by side, which they never do on the console: its menus stood still for ever, often on
+ * the white between two screens, and the sound broke up. Looked after ten times a second, every millisecond for the
+ * seconds in which Android does it (port_pins_soon; a tenth of a second with the threads loose was enough to hang one start
+ * in eight), and before an offline game goes on in the front. */
+extern int xbox_ThreadPinsRenew(int *again);
+static void pins_renew(int *off)
+{
+    static _Atomic unsigned times;
+    int n;
+    *off = xbox_ThreadPinsRenew(&n);
+    if (n && ++times <= 40) fprintf(stderr, "[CORES] Android had taken %d threads off their cores: back again\n", n);
+}
+static sem_t s_pins_go;
+static _Atomic int s_pins_quick;
+void port_pins_soon(void) { s_pins_quick = 3000; sem_post(&s_pins_go); }        /* the app is leaving, or coming back */
+static void *pins_watch(void *u)
+{
+    extern int port_window_background(void);
+    int off;
+    (void)u;
+    setpriority(PRIO_PROCESS, (id_t)gettid(), -16);
+    for (;;) {
+        struct timespec t;
+        if (s_pins_quick > 0) { s_pins_quick--; usleep(1000); }
+        else {
+            clock_gettime(CLOCK_REALTIME, &t);
+            t.tv_nsec += port_window_background() ? 10000000 : 100000000;
+            if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
+            sem_timedwait(&s_pins_go, &t);
+        }
+        pins_renew(&off);
+    }
+    return NULL;
+}
+void port_pins_wait(void)
+{
+    int i, off = 1;
+    for (i = 0; i < 100; i++) { pins_renew(&off); if (!off) return; usleep(10000); }
+    fprintf(stderr, "[CORES] %d threads are not on their cores after a second\n", off);
+}
+#endif
 
 static void pick_core(void)
 {
@@ -328,10 +378,16 @@ int cvs2_port_main(int argc, char **argv)
     }
 #ifdef CVS2_RELEASE
     player_setup();
+#elif defined(__ANDROID__)
+    /* Its files stay where 1.0 put them; "Report a problem" (Report.java) looks for the log in data/logs. */
+    { extern const char *cvs2_data_dir(void); cvs2_diag_log_start(cvs2_data_dir()); }
 #endif
     cvs2_diag_build_line();
     { extern void port_ship_files(void); port_ship_files(); }
     pick_core();
+#ifdef __ANDROID__
+    { pthread_t w; sem_init(&s_pins_go, 0, 0); s_pins_quick = 3000; if (!pthread_create(&w, NULL, pins_watch, NULL)) pthread_detach(w); }
+#endif
     sound_size();
     for (i = 0; i < sizeof defs / sizeof defs[0]; i++) if (!getenv(defs[i][0])) setenv(defs[i][0], defs[i][1], 1);
     if (!getenv("RECOMP_NO_HEAP_RECLAIM")) setenv("RECOMP_HEAP_RECLAIM", "1", 1);
@@ -405,7 +461,11 @@ static int guest_main(void)
         xbox_path_init(game, NULL);
 #endif
     }
+#ifdef __ANDROID__
+    cvs2_diag_start(5, 0);                  /* a phone's player closes a game that stands still soon */
+#else
     cvs2_diag_start(10, 0);
+#endif
     { extern void xbox_FilePreload(const char *); xbox_FilePreload(game); }
     xbox_kernel_bridge_init();
     g_esp = XBOX_STACK_TOP;

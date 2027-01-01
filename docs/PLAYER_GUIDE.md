@@ -41,6 +41,10 @@ Xbox, PlayStation, Switch Pro and most other controllers work as they are. In a 
 Change the buttons in the settings menu: CONTROLS for the game's Button Config, KEYS for the keyboard. On a touch screen the stick and
 buttons are on the screen, and disappear while you play with a controller.
 
+Before a fight the game asks for **EO-ISM** or **AC-ISM**. AC-ISM is the six buttons above. EO-ISM is the Xbox version's easy way to play:
+the right stick does the special moves, RT punches, LT kicks and X rolls; the other buttons do nothing in the fight. So on a touch screen a
+second stick and ROLL stand there in place of X, Y, A and B. For the six buttons, pick AC-ISM.
+
 | Key | What |
 |---|---|
 | **F1**, or Back + Start, or **MENU** on a touch screen | the settings menu |

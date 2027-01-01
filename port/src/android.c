@@ -98,6 +98,13 @@ JNIEXPORT void JNICALL Java_org_cvs2_recomp_Native_pausing(JNIEnv *e, jclass c)
     port_window_pausing();
 }
 
+JNIEXPORT void JNICALL Java_org_cvs2_recomp_Native_front(JNIEnv *e, jclass c)
+{
+    extern void port_window_front(void);
+    (void)e; (void)c;
+    port_window_front();
+}
+
 JNIEXPORT void JNICALL Java_org_cvs2_recomp_Native_fresh(JNIEnv *e, jclass c)
 {
     extern void port_window_fresh(void);

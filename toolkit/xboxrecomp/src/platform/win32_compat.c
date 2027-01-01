@@ -1025,6 +1025,70 @@ int GetThreadPriority(HANDLE h)
     return (o && o->kind == K_THREAD) ? o->priority : THREAD_PRIORITY_NORMAL;
 }
 
+#if defined(__ANDROID__)
+/* Android gives every thread all the cores of the app's group each time the app changes groups (to the back, to the front),
+ * and what a thread had asked for is forgotten: one visit to the home screen, and a guest pinned to one core runs on all of
+ * them. So each request is kept here, and xbox_ThreadPinsRenew asks again for those that lost theirs. While the group has
+ * none of the cores a thread asked for, those that want one core share the lowest there is: still one at a time. */
+#define PINS 64
+static struct { pid_t tid; DWORD_PTR mask; } s_pins[PINS];
+static pthread_mutex_t s_pins_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_key_t s_pins_key;
+static pthread_once_t s_pins_once = PTHREAD_ONCE_INIT;
+static void pins_forget(void *slot)         /* a thread ends: its number may be another's next */
+{
+    pthread_mutex_lock(&s_pins_lock);
+    s_pins[(intptr_t)slot - 1].tid = 0;
+    pthread_mutex_unlock(&s_pins_lock);
+}
+static void pins_init(void) { pthread_key_create(&s_pins_key, pins_forget); }
+static void pins_note(DWORD_PTR mask)       /* the calling thread's */
+{
+    intptr_t k;
+    int i;
+    pthread_once(&s_pins_once, pins_init);
+    k = (intptr_t)pthread_getspecific(s_pins_key);
+    pthread_mutex_lock(&s_pins_lock);
+    for (i = 0; !k && i < PINS; i++) if (!s_pins[i].tid) k = i + 1;
+    if (k) { s_pins[k - 1].tid = gettid(); s_pins[k - 1].mask = mask; }
+    pthread_mutex_unlock(&s_pins_lock);
+    if (k) pthread_setspecific(s_pins_key, (void *)k);
+}
+static int mask_set(pid_t tid, DWORD_PTR mask)
+{
+    cpu_set_t set;
+    int i;
+    CPU_ZERO(&set);
+    for (i = 0; i < (int)(8 * sizeof mask); i++) if (mask >> i & 1) CPU_SET(i, &set);
+    return sched_setaffinity(tid, sizeof set, &set) == 0;
+}
+static DWORD_PTR mask_get(pid_t tid)
+{
+    cpu_set_t set;
+    DWORD_PTR m = 0;
+    int i;
+    if (sched_getaffinity(tid, sizeof set, &set)) return 0;
+    for (i = 0; i < (int)(8 * sizeof m); i++) if (CPU_ISSET(i, &set)) m |= (DWORD_PTR)1 << i;
+    return m;
+}
+/* *again: how many were put back; returns how many are not on the cores they asked for. */
+int xbox_ThreadPinsRenew(int *again)
+{
+    int i, off = 0, n = 0;
+    pthread_mutex_lock(&s_pins_lock);
+    for (i = 0; i < PINS; i++) {
+        DWORD_PTR want = s_pins[i].mask, has;
+        if (!s_pins[i].tid || !(has = mask_get(s_pins[i].tid)) || has == want) continue;
+        if (mask_set(s_pins[i].tid, want) && mask_get(s_pins[i].tid) == want) { n++; continue; }
+        off++;
+        if (!(want & (want - 1)) && (has & (has - 1))) mask_set(s_pins[i].tid, has & (DWORD_PTR)(-(intptr_t)has));
+    }
+    pthread_mutex_unlock(&s_pins_lock);
+    if (again) *again = n;
+    return off;
+}
+#endif
+
 DWORD_PTR SetThreadAffinityMask(HANDLE h, DWORD_PTR mask)
 {
     w32_object *o = (h == PSEUDO_CURRENT_THREAD) ? t_self_obj : (w32_object *)h;
@@ -1033,6 +1097,9 @@ DWORD_PTR SetThreadAffinityMask(HANDLE h, DWORD_PTR mask)
     if (!mask)
         return 0;
     process_mask_capture();   /* before this thread's mask shrinks */
+#if defined(__ANDROID__)
+    if (pthread_equal(th, pthread_self())) pins_note(mask);
+#endif
 #if defined(__linux__)
     {
         DWORD_PTR prev = 0;
