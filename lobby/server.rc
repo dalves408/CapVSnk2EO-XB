@@ -1,0 +1,41 @@
+// cvs2_server.exe (CVS2_TRAY: the icon in the notification area) and cvs2_server_cli.exe (the terminal): the game's icon,
+// which the tray loads by this id. The version: lobby_version.h.
+#include <winver.h>
+#include "lobby_version.h"
+
+1 ICON "../resources/cvs2.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION LOBBY_VER_N
+ PRODUCTVERSION LOBBY_VER_N
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "CvS2 recomp"
+#ifdef CVS2_TRAY
+            VALUE "FileDescription", "CvS2 Recomp server"
+            VALUE "InternalName", "cvs2_server"
+            VALUE "OriginalFilename", "cvs2_server.exe"
+#else
+            VALUE "FileDescription", "CvS2 Recomp server (command line)"
+            VALUE "InternalName", "cvs2_server_cli"
+            VALUE "OriginalFilename", "cvs2_server_cli.exe"
+#endif
+            VALUE "FileVersion", LOBBY_VERSION
+            VALUE "LegalCopyright", "Fan-made recompilation. Game assets are not included."
+            VALUE "ProductName", "Capcom vs. SNK 2 EO"
+            VALUE "ProductVersion", LOBBY_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,0 +1,87 @@
+# Capcom vs. SNK 2 EO: player guide
+
+The original Xbox game, made into a native program for Windows, Linux and Android. It is not an emulator.
+**You need your own copy of the USA disc.** No game files come with it.
+
+## Install
+
+You need a disc image of the USA version (`.iso` or `.xiso`), or a folder with the disc's files (the one with `default.xbe`).
+The other regions' discs are refused with a message.
+
+- **Windows 10 or 11 (64-bit).** Run `CvS2-Setup-<version>.exe`, choose a folder and your disc image. Or unpack
+  `CvS2-v<version>-Windows-x64.zip` anywhere and start `cvs2_recomp.exe`: it finds a disc image in a `Game Files` folder beside it or
+  beside itself, and otherwise asks for one. About 350 MB are copied, once.
+- **Linux (64-bit, with Vulkan).** Make `CvS2-Recomp-<version>-x86_64.AppImage` executable and start it. It asks for the disc image, or
+  finds one beside it. Its files go in a folder `CvS2Recomp` beside it.
+- **Android 10 or later (64-bit ARM).** Open `CvS2-Recomp-<version>-Android.apk`, allow the install, start it and choose the disc image.
+
+**Hi-res textures** (menus, portraits, stages and effects) are a download of their own: 442 MB for Windows and Linux, 366 MB for Android.
+Setup on Windows gets them unless you untick it. On Linux, and on Android over Wi-Fi, the game gets them by itself after its first start,
+while you play. F1 > VIDEO > Hi-res textures starts or stops the download anywhere (the Windows ZIP too), and what has come so far is kept.
+About 1.3 GB must be free while they install.
+
+**SD card** (Android). With a card in the device, the first start asks where the game files go, and MENU > GAME > Move to SD card moves them and
+the hi-res textures there or back. Every file is checked before the original is deleted. Saves and settings always stay in the device.
+
+Everything stays in the game's own folder: saves, settings and replays are in `data` (`recompdata` when
+RecompLauncher installed it). To update, install or unpack the new version over the
+old one, which keeps them. On Android, uninstalling deletes them.
+
+## Controls
+
+Xbox, PlayStation, Switch Pro and most other controllers work as they are. In a fight, with the standard AC-ISM controls:
+
+| Controller | Fight | Keyboard |
+|---|---|---|
+| D-pad or left stick | move | arrow keys (stick: W A S D) |
+| X, Y, RB or RT | light, medium, heavy punch | C, V, Q or 3 |
+| A, B, LB or LT | light, medium, heavy kick | Z, X, E or 1 |
+| Start, Back | start, taunt | Enter, Backspace |
+
+Change the buttons in the settings menu: CONTROLS for the game's Button Config, KEYS for the keyboard. On a touch screen the stick and
+buttons are on the screen, and disappear while you play with a controller.
+
+| Key | What |
+|---|---|
+| **F1**, or Back + Start, or **MENU** on a touch screen | the settings menu |
+| F2 | show or hide the room's panel beside the game |
+| F9 | unlock everything |
+| F10 | the bot plays for you, on or off |
+| F11, Alt + Enter | full screen |
+
+## Settings worth knowing
+
+- **Xbox EO rules** (GAME): off by default. The fights then follow the Dreamcast version, which tournaments use: roll cancels work, and the
+  damage and life changes of EO are undone. On: the Xbox game's own rules.
+- **Unlock everything** (GAME): Shin Akuma, God Rugal, every stage and Groove Edit.
+- **Render Scale, Upscaling, Sprite filter** (VIDEO): sharper pictures. Start with Original if a phone or an old PC is slow.
+- **Hi-res textures** (VIDEO): downloads them, then switches them on and off.
+- **Border** (VIDEO): the picture beside the 4:3 game. Your own pictures go in the `borders` folder.
+- **Save every match** (REPLAYS): each VS Mode match is kept and can be watched again.
+
+## Playing online
+
+Everyone needs the same version. Windows, Linux and Android play each other. All online play uses rollback.
+
+**In a room** (F1 > ROOM). Type your name and the server's address, or search for servers, and join. Two play, the others wait in line and
+watch, and everyone can chat. Several rooms means several servers; anyone can run one, see the server guide.
+
+**Straight to a friend** (F1 > DIRECT). One hosts, the other types the host's address. The host must let UDP port 7100 through their router
+and firewall. In a room that is not needed.
+
+Online matches use tournament settings, and nothing has to be set up: the game's standard options, no handicap, and the Dreamcast's
+rules with AC-ISM controls. The game goes straight to the groove and character select. A direct match is a Ratio Match on a random
+stage. In a room, its operator decides the match type, the stages and the rules.
+
+**Xbox Live through Insignia** (Windows). Start `Setup Insignia.exe` beside the game and follow it. You need your own Xbox's files and an
+Insignia account. One console can be signed in on one device at a time. On Xbox Live the game always plays by its original EO rules.
+
+## When something is wrong
+
+- **"Not the supported version":** the disc image is not the USA version, or it is damaged.
+- **No sound or picture, or it is slow:** update the graphics driver, then set Render Scale to Original and Sprite filter to Off.
+- **"The game files are on an SD card that is not in this device":** put the card back and choose Try again, or set the game up again from
+  your disc image. Your saves are not on the card.
+- **Nobody can join you directly:** the firewall or the router blocks UDP port 7100. Use a room.
+- **A room says your game is a different build:** update the game; everyone needs the same version.
+- After a crash, `data\problem.txt` says what happened. Send it with your report. It holds no passwords.

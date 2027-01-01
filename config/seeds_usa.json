@@ -1,0 +1,122 @@
+[
+ {
+  "start": "0x00016430",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0007AC40",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0007EE60",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00086320",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00091F90",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00092010",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000A1570",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000B3950",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000B4DE0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00146DC0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x001481F0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00148A80",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0014AF90",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00166BC0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00169500",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0016AE40",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00174C70",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0017E8B0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0020CA20",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0020CA90",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00224350",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00224360",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0023A9AF",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0028D230",
+  "observed": true,
+  "note": "observed at runtime: unresolved call at boot"
+ }
+]

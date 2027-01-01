@@ -1,0 +1,35 @@
+# the player's disc, what is made from it, and console data: never in the repository
+*.iso
+*.xiso
+*.xbe
+*.afs
+*.gdi
+discs/
+private/
+game/
+game_files/
+src/gen/
+ref/
+*.bin
+!third_party/**/*.bin
+eeprom*
+Eeprom*
+Identity/
+DiskConfig*
+data/
+!toolkit/**/data/
+recompdata/
+# built
+build/
+build_*/
+work/
+logs/
+shots/
+installer/Output/
+__pycache__/
+*.pyc
+*.obj
+*.pdb
+.claude/
+texture_pack/
+/textures/

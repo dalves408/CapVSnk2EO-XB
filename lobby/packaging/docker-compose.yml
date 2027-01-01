@@ -1,0 +1,20 @@
+# docker compose -f packaging/docker-compose.yml up -d   (the released image; add --build to build it from this folder)
+services:
+  cvs2-lobby:
+    image: ghcr.io/dalves408/cvs2-lobby:latest
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile
+    pull_policy: missing
+    container_name: cvs2-lobby
+    network_mode: host
+    restart: unless-stopped
+    stdin_open: true          # docker attach cvs2-lobby: the console commands (help); detach with Ctrl+P Ctrl+Q
+    volumes:
+      - ./data:/data
+      - /etc/localtime:/etc/localtime:ro   # log times in this host's time zone (or set TZ below)
+    environment:
+      # TZ: "America/Los_Angeles"
+      CVS2_LOBBY_NAME: "CvS2 room"
+      CVS2_LOBBY_MAX: "8"
+      # CVS2_LOBBY_ADMIN_PASSWORD: "..."   # the operator's first password; otherwise a random one is in the log

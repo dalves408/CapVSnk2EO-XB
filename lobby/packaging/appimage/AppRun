@@ -1,0 +1,47 @@
+#!/bin/sh
+# AppRun: the CvS2 Recomp server as an AppImage (lobby/packaging/appimage/build_appimage.sh).
+#
+#   CvS2-Server-x86_64.AppImage                   the server; on a desktop with its icon in the panel's tray
+#   CvS2-Server-x86_64.AppImage --headless        the server in this terminal only (also -cli)
+#   CvS2-Server-x86_64.AppImage console [cmd]     the running server's console
+#   sudo CvS2-Server-x86_64.AppImage --install-service   headless at boot, under systemd or SysVinit
+#                                                 (--uninstall-service removes it)
+#
+# Its settings, accounts and log go in ~/.local/share/cvs2-server (--data <folder> for another). Started from a
+# desktop, it keeps two app-menu entries pointing at this AppImage: "CvS2 Server" (the tray) and
+# "CvS2 Server (Terminal)" (-cli), and the icon they use.
+
+HERE=$(dirname "$(readlink -f "$0")")
+
+if [ -n "$APPIMAGE" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && [ -n "$HOME" ] && [ "$1" != console ] && [ "$(id -u)" != 0 ]; then
+    SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
+    APPS="$SHARE/applications"
+    ICONS="$SHARE/icons/hicolor/256x256/apps"
+    mkdir -p "$APPS" "$ICONS" 2>/dev/null
+    cmp -s "$HERE/cvs2-server.png" "$ICONS/cvs2-server.png" || cp -f "$HERE/cvs2-server.png" "$ICONS/cvs2-server.png" 2>/dev/null
+    q=$(printf '%s' "$APPIMAGE" | sed 's/["`$\\]/\\&/g')
+    new="[Desktop Entry]
+Type=Application
+Name=CvS2 Server
+Comment=Runs a CvS2 Recomp room for other players, in the tray
+Exec=\"$q\"
+Icon=cvs2-server
+Terminal=false
+Categories=Game;Network;"
+    if [ "$(cat "$APPS/cvs2-server.desktop" 2>/dev/null)" != "$new" ]; then
+        printf '%s\n' "$new" > "$APPS/cvs2-server.desktop"
+        cat > "$APPS/cvs2-server-terminal.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=CvS2 Server (Terminal)
+Comment=Runs a CvS2 Recomp room for other players, in a terminal
+Exec="$q" -cli
+Icon=cvs2-server
+Terminal=true
+Categories=Game;Network;
+DESK
+        command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1
+    fi
+fi
+
+exec "$HERE/usr/bin/cvs2_lobby" "$@"

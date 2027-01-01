@@ -1,0 +1,117 @@
+[
+ {
+  "start": "0x000166A0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0007B1F0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0007F410",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000868C0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000876D0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00092540",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000925C0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000B3F90",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x000B5400",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00147300",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00148730",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00148FC0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0014B5B0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00167220",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00169B80",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0016B4A0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x001752C0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0020D1A0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0020D210",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00224AF0",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x00224B00",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0023B14F",
+  "observed": true,
+  "note": "found by find_seeds.py"
+ },
+ {
+  "start": "0x0028D9D0",
+  "observed": true,
+  "note": "observed at runtime: unresolved call at boot"
+ }
+]
