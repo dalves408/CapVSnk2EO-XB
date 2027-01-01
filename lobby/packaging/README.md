@@ -119,8 +119,8 @@ behind Docker's port mapping some connections can arrive from the bridge's addre
 
 ## Unraid
 
-Build the image on the Unraid server (above), copy `unraid/cvs2-lobby.xml` to
-`/boot/config/plugins/dockerMan/templates-user/my-cvs2-lobby.xml`, then Docker > Add Container > Template:
+Copy `unraid/cvs2-lobby.xml` to `/boot/config/plugins/dockerMan/templates-user/my-cvs2-lobby.xml` on the Unraid
+server, then Docker > Add Container > Template:
 cvs2-lobby. The data goes to `/mnt/user/appdata/cvs2-lobby`. The template uses host networking.
 
 ## A Raspberry Pi with the Waveshare 1.3inch LCD HAT

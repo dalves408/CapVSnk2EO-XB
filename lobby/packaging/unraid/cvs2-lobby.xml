@@ -6,15 +6,18 @@
 <Container version="2">
   <Name>cvs2-lobby</Name>
   <Repository>ghcr.io/dalves408/cvs2-lobby:latest</Repository>
+  <Registry>https://github.com/dalves408/CapVSnk2EO-XB/pkgs/container/cvs2-lobby</Registry>
   <Network>host</Network>
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
+  <Support>https://github.com/dalves408/CapVSnk2EO-XB/issues</Support>
+  <Project>https://github.com/dalves408/CapVSnk2EO-XB</Project>
   <Overview>The lobby room for the CvS2 recomp: players get in line and the winner stays, everyone else watches and chats. A web UI on port 7501 (local network and VPNs only) runs the room: kick and ban, the line, moderators, stats and match history. Settings from the variables below apply on the first run only; after that, change them in the web UI. The operator's first password is in the container's log unless you set one here.</Overview>
   <Category>GameServers:</Category>
   <WebUI>http://[IP]:[PORT:7501]/</WebUI>
-  <TemplateURL/>
-  <Icon/>
+  <TemplateURL>https://raw.githubusercontent.com/dalves408/CapVSnk2EO-XB/main/lobby/packaging/unraid/cvs2-lobby.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/dalves408/CapVSnk2EO-XB/main/resources/cvs2.png</Icon>
   <ExtraParams>-i</ExtraParams>
   <PostArgs/>
   <CPUset/>

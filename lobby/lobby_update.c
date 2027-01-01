@@ -23,7 +23,7 @@
 #endif
 static const char *upd_test(void) { const char *u = getenv("CVS2_LOBBY_UPDATE_URL"); return u && !strncmp(u, "http://127.0.0.1:", 17) ? u : NULL; }
 #ifndef UPD_REPO
-#define UPD_REPO ""                          /* "owner/name" on GitHub, once CvS2 has releases (cmake -DUPD_REPO=...) */
+#define UPD_REPO "dalves408/CapVSnk2EO-XB"   /* "owner/name" on GitHub, whose releases the server updates from */
 #endif
 static int upd_repo(void) { return sizeof UPD_REPO > 1 || upd_test(); }
 
