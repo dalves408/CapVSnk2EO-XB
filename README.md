@@ -51,12 +51,12 @@ It can also be installed with [RecompLauncher](https://recomplauncher.com). Ever
 - **Tournament settings by themselves:** a match goes straight to the grooves and fighters, with the standard options and no handicap.
 - **Xbox Live through [Insignia](https://insignia.live)** on Windows, with voice chat, using your own console's files and account.
 
-Everyone in a match needs the same version of the game.
+Everyone in a match needs a version that plays with the others: 1.0 to 1.0.3 all do.
 
 <a id="a-sharper-picture"></a>
 <img src="resources/readme/h_picture.jpg" alt="A sharper picture" width="100%">
 
-**Hi-res textures** for the menus, portraits, stages and effects. Choose them in the settings menu or in Setup; one switch turns them off, one line removes them.
+**Hi-res textures** for the menus, portraits, stages and effects. They are your choice, and nothing downloads by itself: get them in the settings menu or in Setup, switch them off when you like, and remove them from the same menu.
 
 <img src="resources/readme/textures.jpg" alt="The character select with the original textures and with the hi-res pack" width="100%">
 
@@ -73,22 +73,25 @@ Everyone in a match needs the same version of the game.
 
 **One menu for everything,** in the game, with a controller, a mouse, the keyboard or touch. Xbox, PlayStation, Switch Pro and most other controllers work as they are.
 
+- **Every button can be changed by itself,** for AC-ISM and for EO-ISM: the triggers, Start, the D-pad and both sticks too.
+- **The buttons on screen match what you play with:** Xbox, PlayStation, Nintendo or the keyboard. One setting keeps the kind you like.
+
 <img src="resources/readme/settings.jpg" alt="The settings menu: the Game, Video, Controls and Keys tabs" width="100%">
 
 **Unlock everything** with one switch, and watch **every VS match again** as a replay.
 
 <img src="resources/readme/extras.jpg" alt="The character select with Shin Akuma and God Rugal, the Replays tab, and the Xbox Live settings" width="100%">
 
-**Android phones, tablets and handhelds:** touch controls you can move around, controllers, and SD card support.
+**Android phones, tablets and handhelds:** controllers, SD card support, and touch controls you arrange yourself. Move, size, remove or add each one, for AC-ISM and EO-ISM. With EO-ISM, a special move can have a button of its own.
 
-<img src="resources/readme/android.jpg" alt="Touch controls, the settings menu, the first start and moving the game files to an SD card, on Android" width="100%">
+<img src="resources/readme/android.jpg" alt="EO-ISM touch controls in a fight, the page that arranges them, the first start and moving the game files to an SD card, on Android" width="100%">
 
 <a id="run-your-own-room"></a>
 <img src="resources/readme/h_room.jpg" alt="Run your own room" width="100%">
 
 <img src="resources/readme/server.jpg" alt="The room server's web page with the match, the people and the leaderboard, and its screens on a Raspberry Pi's LCD" width="100%">
 
-The room server is one small program for Windows, Linux, and 64-bit Raspberry Pi and Orange Pi. It has a web page for the line, the chat, bans, statistics and ratings, can add bots to the room, and updates itself when you say so. Start with the [server guide](lobby/packaging/README.md).
+The room server is one small program for Windows, Linux, and 64-bit Raspberry Pi and Orange Pi. It has a web page for the line, the chat, bans, statistics and ratings, can add bots to the room, and updates itself when you say so. There is a Docker image as well (`ghcr.io/dalves408/cvs2-lobby`, for PCs and ARM boards). Start with the [server guide](lobby/packaging/README.md).
 
 <a id="build-it-yourself"></a>
 <img src="resources/readme/h_build.jpg" alt="Build it yourself" width="100%">
