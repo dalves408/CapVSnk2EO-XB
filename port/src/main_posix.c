@@ -353,6 +353,7 @@ int cvs2_port_main(int argc, char **argv)
         {"RECOMP_TITLE_KEVENTS", "1"}, {"RECOMP_KEYBOARD", "1"}, {"RECOMP_USB", "1"}, {"RECOMP_GUEST_CPUS", "one"},
         {"RECOMP_FENCE_EXEC", "1"},        /* memory is the game's again only once drawn: its kicks are not waited for here (recomp_manual.c, CVS2_KICK_ACK) */
         {"RECOMP_DISPATCH_GATE", "1"},
+        {"RECOMP_GUEST_PRIO", "1"}, {"RECOMP_HC_PRIO", "0"},       /* the game's raises are its sound library's lock (win32_compat.c, s_high); the controller thread is not one of them */
     };
     static char errbuf[1 << 16];
     size_t i;

@@ -97,6 +97,49 @@ PVOID InterlockedCompareExchangePointer(PVOID volatile *p, PVOID xchg, PVOID cmp
 /* Critical sections (recursive pthread mutex)                           */
 /* ===================================================================== */
 
+/* ---- a raised thread has the processor -------------------------------------------------------------------------------
+ * The console has one processor and strict priorities: a thread above the others is not interrupted by them until it waits,
+ * and libraries lock by nothing else (CRI's sound library raises the thread to 15 and back). A host gives neither without
+ * privileges. So a thread above normal priority holds this one lock while it runs, and lets go for as long as it waits,
+ * sleeps or stands. Without it the main thread closed a file in the middle of the sound server's pass, the server opened
+ * an empty name, and the title's answer to that is an endless loop.
+ * Nobody waits for it longer than a second: then it goes on without, as before. RECOMP_PRIO_LOCK=0: off. */
+static pthread_mutex_t s_high = PTHREAD_MUTEX_INITIALIZER;
+static __thread int t_high, t_prio, t_depth;        /* holds it; the priority of a thread without an object; xbox_HighEnter's */
+static int high_on(void)
+{
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_PRIO_LOCK"); on = !(e && *e == '0'); }
+    return on;
+}
+static void high_take(void)
+{
+    struct timespec ts;
+    static _Atomic int said;
+    if (t_high || !high_on()) return;
+    if (pthread_mutex_trylock(&s_high)) {
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_sec++;
+        if (pthread_mutex_timedlock(&s_high, &ts)) {
+            if (++said <= 20) fprintf(stderr, "[PRIO] a raised thread kept the processor for a second: going on without it\n");
+            return;
+        }
+    }
+    t_high = 1;
+}
+static int high_drop(void)                          /* 1: it was held */
+{
+    if (!t_high) return 0;
+    t_high = 0;
+    pthread_mutex_unlock(&s_high);
+    return 1;
+}
+static int own_priority(void);
+static void high_back(void) { int e = errno; if (t_depth > 0 || own_priority() > 0) high_take(); errno = e; }     /* after a wait: its priority may be another now */
+/* The same for a stretch of code, whatever the thread's priority: a title's hooks where its library locks. */
+void xbox_HighEnter(void) { t_depth++; high_take(); }
+void xbox_HighLeave(void) { if (t_depth > 0) t_depth--; if (!t_depth && own_priority() <= 0) high_drop(); }
+
 VOID InitializeCriticalSection(LPCRITICAL_SECTION cs)
 {
     memset(cs, 0, sizeof(*cs));
@@ -118,7 +161,8 @@ VOID InitializeCriticalSectionAndSpinCount(LPCRITICAL_SECTION cs, DWORD spin)
 VOID EnterCriticalSection(LPCRITICAL_SECTION cs)
 {
     if (!cs->LockSemaphore) InitializeCriticalSection(cs);
-    pthread_mutex_lock((pthread_mutex_t *)cs->LockSemaphore);
+    if (!t_high) pthread_mutex_lock((pthread_mutex_t *)cs->LockSemaphore);
+    else if (pthread_mutex_trylock((pthread_mutex_t *)cs->LockSemaphore)) { high_drop(); pthread_mutex_lock((pthread_mutex_t *)cs->LockSemaphore); high_back(); }
     cs->RecursionCount++;
 }
 
@@ -182,9 +226,19 @@ VOID InitializeSRWLock(PSRWLOCK lock)
     srw_lazy_init(lock);
 }
 
-VOID AcquireSRWLockShared(PSRWLOCK lock)     { pthread_rwlock_rdlock(srw_lazy_init(lock)); }
+VOID AcquireSRWLockShared(PSRWLOCK lock)
+{
+    pthread_rwlock_t *l = srw_lazy_init(lock);
+    if (!t_high) { pthread_rwlock_rdlock(l); return; }
+    if (pthread_rwlock_tryrdlock(l)) { high_drop(); pthread_rwlock_rdlock(l); high_back(); }
+}
 VOID ReleaseSRWLockShared(PSRWLOCK lock)     { pthread_rwlock_unlock(srw_lazy_init(lock)); }
-VOID AcquireSRWLockExclusive(PSRWLOCK lock)  { pthread_rwlock_wrlock(srw_lazy_init(lock)); }
+VOID AcquireSRWLockExclusive(PSRWLOCK lock)
+{
+    pthread_rwlock_t *l = srw_lazy_init(lock);
+    if (!t_high) { pthread_rwlock_wrlock(l); return; }
+    if (pthread_rwlock_trywrlock(l)) { high_drop(); pthread_rwlock_wrlock(l); high_back(); }
+}
 VOID ReleaseSRWLockExclusive(PSRWLOCK lock)  { pthread_rwlock_unlock(srw_lazy_init(lock)); }
 
 /* ===================================================================== */
@@ -242,13 +296,16 @@ BOOL SleepConditionVariableCS(PCONDITION_VARIABLE cv, PCRITICAL_SECTION cs, DWOR
     if (!cs->LockSemaphore) InitializeCriticalSection(cs);
     pthread_cond_t  *c = (pthread_cond_t  *)cv->Ptr;
     pthread_mutex_t *m = (pthread_mutex_t *)cs->LockSemaphore;
+    int high = high_drop();
     if (ms == INFINITE) {
         pthread_cond_wait(c, m);
+        if (high) high_back();
         return TRUE;
     }
     struct timespec ts;
     deadline_from_ms(ms, &ts);
     int rc = pthread_cond_timedwait(c, m, &ts);
+    if (high) high_back();
     if (rc == ETIMEDOUT) { SetLastError(WAIT_TIMEOUT); return FALSE; }
     return TRUE;
 }
@@ -545,6 +602,7 @@ static DWORD wait_queued(w32_object *o, DWORD ms)
         if (ms != INFINITE) deadline_from_ms(ms, &ts);
         if (o->wait_tail) o->wait_tail->next = &me; else o->wait_head = &me;
         o->wait_tail = &me;
+        high_drop();
         while (!me.granted) {
             int rc = ms != INFINITE ? pthread_cond_timedwait(&o->cond, &o->lock, &ts)
                                     : pthread_cond_wait(&o->cond, &o->lock);
@@ -559,6 +617,7 @@ static DWORD wait_queued(w32_object *o, DWORD ms)
         }
     }
     pthread_mutex_unlock(&o->lock);
+    high_back();
     return result;
 }
 
@@ -598,6 +657,7 @@ static DWORD wait_single(w32_object *o, DWORD ms)
             until = o->waitable_due_time;
             bounded = 1;
         }
+        high_drop();
         int rc = bounded ? pthread_cond_timedwait(&o->cond, &o->lock, &until)
                          : pthread_cond_wait(&o->cond, &o->lock);
         if (rc == ETIMEDOUT && timed && !timespec_before(&until, &ts)) {
@@ -615,6 +675,7 @@ static DWORD wait_single(w32_object *o, DWORD ms)
         }
     }
     pthread_mutex_unlock(&o->lock);
+    high_back();
     return result;
 }
 
@@ -677,6 +738,7 @@ DWORD WaitForMultipleObjectsEx(DWORD count, const HANDLE *handles, BOOL waitAll,
             if (now.tv_sec > ts.tv_sec ||
                 (now.tv_sec == ts.tv_sec && now.tv_nsec >= ts.tv_nsec)) { r = WAIT_TIMEOUT; goto done; }
         }
+        high_drop();
         if (poll) { usleep(1000); continue; }
         pthread_mutex_lock(&s_multi_lock);
         while (s_multi_seq == seq) {
@@ -689,6 +751,7 @@ DWORD WaitForMultipleObjectsEx(DWORD count, const HANDLE *handles, BOOL waitAll,
 done:
     multi_count(handles, count, -1);
     if (alertable && t_self_obj) __atomic_sub_fetch(&t_self_obj->multi, 1, __ATOMIC_SEQ_CST);
+    high_back();
     return r;
 }
 
@@ -884,7 +947,9 @@ static void *thread_trampoline(void *arg)
         pthread_cond_wait(&o->gate, &o->lock);
     pthread_mutex_unlock(&o->lock);
 
+    high_back();
     DWORD rc = o->start ? o->start(o->start_param) : 0;
+    high_drop();
 
     pthread_mutex_lock(&o->lock);
     o->exit_code = rc;
@@ -932,6 +997,7 @@ HANDLE CreateThread(LPSECURITY_ATTRIBUTES sa, SIZE_T stackSize,
 VOID ExitThread(DWORD exitCode)
 {
     w32_object *o = t_self_obj;
+    high_drop();
     if (o) {
         pthread_mutex_lock(&o->lock);
         o->exit_code = exitCode;
@@ -990,10 +1056,13 @@ DWORD SuspendThread(HANDLE h)
     pthread_mutex_lock(&o->lock);
     DWORD prev = (DWORD)o->suspend_count;
     o->suspend_count++;
-    if (o == t_self_obj)
+    if (o == t_self_obj) {
+        high_drop();
         while (o->suspend_count > 0)
             pthread_cond_wait(&o->gate, &o->lock);
+    }
     pthread_mutex_unlock(&o->lock);
+    if (o == t_self_obj) high_back();
     return prev;
 }
 
@@ -1015,15 +1084,22 @@ BOOL TerminateThread(HANDLE h, DWORD exitCode)
 BOOL SetThreadPriority(HANDLE h, int priority)
 {
     w32_object *o = (h == PSEUDO_CURRENT_THREAD) ? t_self_obj : (w32_object *)h;
-    if (o && o->kind == K_THREAD) o->priority = priority;
-    return TRUE;   /* real RT priorities need privileges; tracked only */
+    if (h == PSEUDO_CURRENT_THREAD || o == t_self_obj) {
+        if (o) o->priority = priority; else t_prio = priority;      /* the process's first thread has no object */
+        if (priority > 0) high_take(); else if (!t_depth) high_drop();
+        return TRUE;
+    }
+    if (o && o->kind == K_THREAD) o->priority = priority;           /* another's: it counts from its next wait on */
+    return TRUE;   /* real RT priorities need privileges; high_take stands in for them */
 }
 
 int GetThreadPriority(HANDLE h)
 {
     w32_object *o = (h == PSEUDO_CURRENT_THREAD) ? t_self_obj : (w32_object *)h;
+    if (!o && h == PSEUDO_CURRENT_THREAD) return t_prio;
     return (o && o->kind == K_THREAD) ? o->priority : THREAD_PRIORITY_NORMAL;
 }
+static int own_priority(void) { return t_self_obj ? t_self_obj->priority : t_prio; }
 
 #if defined(__ANDROID__)
 /* Android gives every thread all the cores of the app's group each time the app changes groups (to the back, to the front),
@@ -1137,7 +1213,7 @@ BOOL GetProcessAffinityMask(HANDLE process, DWORD_PTR *process_mask,
     return TRUE;
 }
 
-VOID SwitchToThread(void) { sched_yield(); }
+VOID SwitchToThread(void) { if (high_drop()) { sched_yield(); high_back(); } else sched_yield(); }
 
 DWORD QueueUserAPC(PAPCFUNC func, HANDLE thread, ULONG_PTR data)
 {
@@ -1162,9 +1238,11 @@ DWORD QueueUserAPC(PAPCFUNC func, HANDLE thread, ULONG_PTR data)
 
 VOID Sleep(DWORD ms)
 {
-    if (ms == 0) { sched_yield(); return; }
+    if (ms == 0) { SwitchToThread(); return; }
     struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
+    high_drop();
     while (nanosleep(&ts, &ts) == -1 && errno == EINTR) { }
+    high_back();
 }
 
 DWORD SleepEx(DWORD ms, BOOL alertable)

@@ -199,7 +199,7 @@ static void settle(int i)
     Ctl *c = &s_c[i];
     int w = s_usual[i].w * o->pct / 100, h = s_usual[i].h * o->pct / 100, cx = s_usual[i].x + s_usual[i].w / 2, cy = s_usual[i].y + s_usual[i].h / 2;
     if (!shown(i)) { unpaint(c); c->w = c->h = 0; return; }
-    if (o->x != OWN_NOT) { cx = s_at.x + (int)((int64_t)o->x * s_at.w / 10000); cy = s_at.y + (int)((int64_t)o->y * s_at.h / 10000); }
+    if (o->x != OWN_NOT) { cx = s_at.x + (int)lroundf((float)o->x * (float)s_at.w / 10000); cy = s_at.y + (int)lroundf((float)o->y * (float)s_at.h / 10000); }   /* to the nearest, here and where it is kept: rounded down, a control crept up and left as it was dragged (GitHub issue 6) */
     if (w > s_bw) w = s_bw;
     if (h > s_bh) h = s_bh;
     if (w < 12) w = 12;
@@ -488,9 +488,9 @@ static int edit_finger(uint64_t id, int x, int y, int what)
             static float fx, fy; static int of = -1, lx, ly;     /* the finger's own way, so the edge does not eat it */
             if (of != s_drag || lx != c->x || ly != c->y) { fx = (float)c->x + (float)c->w / 2; fy = (float)c->y + (float)c->h / 2; }
             fx += (float)dx; fy += (float)dy;
-            o->x = (int)((fx - (float)s_at.x) * 10000 / (float)s_at.w); o->y = (int)((fy - (float)s_at.y) * 10000 / (float)s_at.h);
+            o->x = (int)lroundf((fx - (float)s_at.x) * 10000 / (float)s_at.w); o->y = (int)lroundf((fy - (float)s_at.y) * 10000 / (float)s_at.h);
             settle(s_drag); of = s_drag; lx = c->x; ly = c->y;
-            o->x = (int)(((float)c->x + (float)c->w / 2 - (float)s_at.x) * 10000 / (float)s_at.w); o->y = (int)(((float)c->y + (float)c->h / 2 - (float)s_at.y) * 10000 / (float)s_at.h);
+            o->x = (int)lroundf((float)(c->x + c->w / 2 - s_at.x) * 10000 / (float)s_at.w); o->y = (int)lroundf((float)(c->y + c->h / 2 - s_at.y) * 10000 / (float)s_at.h);
             fx = (float)c->x + (float)c->w / 2; fy = (float)c->y + (float)c->h / 2;
         }
         return 1;

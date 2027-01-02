@@ -28,6 +28,7 @@
 #include <d3dcompiler.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "sprite_filter.h"
 #define SF_EDGE 12.0f                                   /* sprite_scale.h */
@@ -49,7 +50,16 @@ static ID3D11BlendState *s_premult;
 static ID3D11RasterizerState *s_rs;
 static Tg s_ta[3][T_COUNT], *s_t = s_ta[0];            /* for each width a layer can have: 320, 640, the old pixels' 390 */
 static float s_vx, s_vw;                                /* a pass over more than its target: where it begins, how wide */
-static int s_failed;
+static int s_failed, s_no[PS_COUNT];                    /* s_no: a shader this card would not take */
+/* What this card cannot do: bit n, filter n. Seen in time, its sprites are laid over as they are (once), and from the next frame on they are drawn
+ * as with the filter off. Without this the fighters were missing. */
+unsigned sprite_filter_bad;
+static void not_this(unsigned bits)
+{
+    if ((sprite_filter_bad & bits) == bits) return;
+    sprite_filter_bad |= bits;
+    fprintf(stderr, "[SPRITEFILTER] %s: does not work on this card, off\n", bits == ~0u ? "all sprite filters" : bits == 1u << SPRITE_FILTER_XBR ? "xBR" : bits == 1u << SPRITE_FILTER_OMNISCALE ? "OmniScale" : "ScaleFX");
+}
 
 static const char s_vs_src[] =
 "struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
@@ -58,16 +68,19 @@ static const char s_vs_src[] =
 
 static ID3D11PixelShader *pixel_shader(int id)
 {
-    if (!s_ps[id] && !s_failed) {
+    if (!s_ps[id] && !s_no[id]) {
         ID3DBlob *code = NULL, *err = NULL;
-        if (FAILED(D3DCompile(s_src[id], strlen(s_src[id]), "sprite_filter", NULL, NULL, "ps", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &code, &err))) {
+        const char *t = getenv("CVS2_PIPE_TEST"); char name[40];        /* plays a card that refuses one, as on Linux: sprite filter shader 3,0,fail */
+        const size_t n = t ? strcspn(t, ",") : 0;
+        snprintf(name, sizeof name, "sprite filter shader %d", id);
+        if ((n && !strncmp(t, name, n) && strstr(t, ",fail")) || FAILED(D3DCompile(s_src[id], strlen(s_src[id]), "sprite_filter", NULL, NULL, "ps", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &code, &err))) {
             fprintf(stderr, "[SPRITEFILTER] shader %d: %s\n", id, err ? (char *)ID3D10Blob_GetBufferPointer(err) : "failed");
-            s_failed = 1;
         } else {
             ID3D11Device_CreatePixelShader(s_d, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &s_ps[id]);
         }
         if (code) ID3D10Blob_Release(code);
         if (err) ID3D10Blob_Release(err);
+        s_no[id] = !s_ps[id];
     }
     return s_ps[id];
 }
@@ -142,14 +155,14 @@ static void cut_of(int *o, const float *box, float edge, uint32_t w, uint32_t h,
 static float s_box[4]; static uint32_t s_lw, s_lh;     /* the run's part, of a layer so large */
 static ID3D11DepthStencilView *s_o_depth; static float s_o_z, s_o_x, s_o_y; static ID3D11DepthStencilState *s_o_dss;      /* the last pass, over the picture */
 /* One full-screen pass. a: t0, b: t1. src size goes in src.xy, 1/size in src.zw; output size in dst.xy, 1/width in dst.z. */
-static void pass(int ps, ID3D11RenderTargetView *rtv, uint32_t dw, uint32_t dh, ID3D11ShaderResourceView *a, ID3D11ShaderResourceView *b,
+static int pass(int ps, ID3D11RenderTargetView *rtv, uint32_t dw, uint32_t dh, ID3D11ShaderResourceView *a, ID3D11ShaderResourceView *b,
                  uint32_t sw, uint32_t sh, int blend, ID3D11SamplerState *smp, float extra, float radius)
 {
     ID3D11ShaderResourceView *views[2], *none[2] = { NULL, NULL };
     ID3D11PixelShader *code = pixel_shader(ps);
     D3D11_MAPPED_SUBRESOURCE m;
     D3D11_VIEWPORT vp;
-    if (!code) return;
+    if (!code) return 0;
     views[0] = a; views[1] = b;
     if (SUCCEEDED(ID3D11DeviceContext_Map(s_c, (ID3D11Resource *)s_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
         float *c = (float *)m.pData;
@@ -183,6 +196,7 @@ static void pass(int ps, ID3D11RenderTargetView *rtv, uint32_t dw, uint32_t dh, 
     ID3D11DeviceContext_Draw(s_c, 3, 0);
     ID3D11DeviceContext_PSSetShaderResources(s_c, 0, 2, none);
     ID3D11DeviceContext_OMSetRenderTargets(s_c, 0, NULL, NULL);
+    return 1;
 }
 
 void sprite_filter_run(ID3D11ShaderResourceView *layer, uint32_t w, uint32_t h, int steps, const float *box, ID3D11RenderTargetView *dst, uint32_t dw, uint32_t dh,
@@ -193,57 +207,56 @@ void sprite_filter_run(ID3D11ShaderResourceView *layer, uint32_t w, uint32_t h, 
     ID3D11ShaderResourceView *cur = layer;
     uint32_t cw = w, ch = h;
     Tg *out;
+    int ok = 1;
     s_t = s_ta[steps <= 0 ? 2 : w > 320 ? 1 : 0];
     if (box[2] <= box[0] || box[3] <= box[1]) return;
     memcpy(s_box, box, sizeof s_box); s_lw = w; s_lh = h;
     if (steps <= 0) {                                   /* old pixel k is 5/3 of the layer's wide: its middle lies in columns 0, 2 and 4 of five */
         static const float none[4] = { 0, 0, 0, 0 };
         Tg *o = target(T_OLD, 390, h, rgba8);
-        if (!o) return;
+        if (!o) { not_this(~0u); return; }
         ID3D11DeviceContext_ClearRenderTargetView(s_c, o->rtv, none);
         s_vx = (float)-steps * 0.6f; s_vw = (float)w * 0.6f; s_lw = 390;
         s_box[0] = (s_box[0] * s_vw + s_vx) / 390.0f; s_box[2] = (s_box[2] * s_vw + s_vx) / 390.0f;
-        pass(PS_COPY, o->rtv, 390, h, layer, NULL, w, h, 0, s_point, 0, 0);
+        ok = pass(PS_COPY, o->rtv, 390, h, layer, NULL, w, h, 0, s_point, 0, 0);
         s_vw = 0;
+        if (!ok) { not_this(~0u); return; }
         ox += (float)steps * (float)dw / (float)w; dw = dw * 65 / 64; layer = cur = o->srv; w = cw = 390;
     }
     out = target(T_OUT, dw, dh, rgba8);
-    if (!out) return;
+    if (!out) { not_this(~0u); return; }
     s_o_depth = depth; s_o_z = z; s_o_x = ox; s_o_y = oy;
 
     if (filter == SPRITE_FILTER_OMNISCALE) {
-        pass(PS_OMNI, out->rtv, dw, dh, layer, NULL, w, h, 0, s_point, 0, 0);
-        cur = out->srv; cw = dw; ch = dh;
+        ok = pass(PS_OMNI, out->rtv, dw, dh, layer, NULL, w, h, 0, s_point, 0, 0);
+        if (ok) { cur = out->srv; cw = dw; ch = dh; }
     } else if (filter == SPRITE_FILTER_XBR) {
         Tg *info = target(T_A, w, h, rgba8), *big = target(T_B, w * 3, h * 3, rgba8);
-        if (!info || !big) return;
-        pass(PS_XBR0, info->rtv, w, h, layer, NULL, w, h, 0, s_point, 0, 0);
-        pass(PS_XBR1, big->rtv, w * 3, h * 3, info->srv, layer, w, h, 0, s_point, 0, 0);
-        cur = big->srv; cw = w * 3; ch = h * 3;
+        ok = info && big && pass(PS_XBR0, info->rtv, w, h, layer, NULL, w, h, 0, s_point, 0, 0)
+          && pass(PS_XBR1, big->rtv, w * 3, h * 3, info->srv, layer, w, h, 0, s_point, 0, 0);
+        if (ok) { cur = big->srv; cw = w * 3; ch = h * 3; }
     } else if (filter == SPRITE_FILTER_SCALEFX) {
         Tg *a = target(T_A, w, h, flt), *b = target(T_B, w, h, flt), *c = target(T_C, w, h, rgba8), *d = target(T_D, w, h, rgba8), *e = target(T_E, w * 3, h * 3, rgba8);
-        if (!a || !b || !c || !d || !e) return;
-        pass(PS_SFX0, a->rtv, w, h, layer, NULL, w, h, 0, s_point, 0, 0);
-        pass(PS_SFX1, b->rtv, w, h, a->srv, NULL, w, h, 0, s_point, 0, 0);
-        pass(PS_SFX2, c->rtv, w, h, b->srv, a->srv, w, h, 0, s_point, 0, 0);
-        pass(PS_SFX3, d->rtv, w, h, c->srv, NULL, w, h, 0, s_point, 0, 0);
-        pass(PS_SFX4, e->rtv, w * 3, h * 3, d->srv, layer, w, h, 0, s_point, 0, 0);
-        cur = e->srv; cw = w * 3; ch = h * 3;
+        ok = a && b && c && d && e && pass(PS_SFX0, a->rtv, w, h, layer, NULL, w, h, 0, s_point, 0, 0)
+          && pass(PS_SFX1, b->rtv, w, h, a->srv, NULL, w, h, 0, s_point, 0, 0)
+          && pass(PS_SFX2, c->rtv, w, h, b->srv, a->srv, w, h, 0, s_point, 0, 0)
+          && pass(PS_SFX3, d->rtv, w, h, c->srv, NULL, w, h, 0, s_point, 0, 0)
+          && pass(PS_SFX4, e->rtv, w * 3, h * 3, d->srv, layer, w, h, 0, s_point, 0, 0);
+        if (ok) { cur = e->srv; cw = w * 3; ch = h * 3; }
     }
+    if (!ok) { not_this(1u << filter); smooth = sharpen = 0; }
     if (smooth > 0 && smooth < 3) {
         Tg *t = target(cur == out->srv ? T_OUT2 : T_OUT, cw, ch, rgba8);
         if (t) {
             float radius = (float)cw / (float)w * 0.5f;
-            pass(PS_SMOOTH, t->rtv, cw, ch, cur, NULL, cw, ch, 0, s_point, k_smooth[smooth], radius < 1.0f ? 1.0f : radius);
-            cur = t->srv;
+            if (pass(PS_SMOOTH, t->rtv, cw, ch, cur, NULL, cw, ch, 0, s_point, k_smooth[smooth], radius < 1.0f ? 1.0f : radius)) cur = t->srv;
         }
     }
     if (sharpen > 0 && sharpen < 3) {
         Tg *t = target(cur == s_t[T_OUT].srv ? T_OUT2 : T_OUT, cw, ch, rgba8);
         if (t) {
-            pass(PS_SHARPEN, t->rtv, cw, ch, cur, NULL, cw, ch, 0, s_point, k_sharp[sharpen], 0);
-            cur = t->srv;
+            if (pass(PS_SHARPEN, t->rtv, cw, ch, cur, NULL, cw, ch, 0, s_point, k_sharp[sharpen], 0)) cur = t->srv;
         }
     }
-    pass(PS_COPY, dst, dw, dh, cur, NULL, cw, ch, 1, cw == dw && ch == dh ? s_point : s_linear, 0, 0);
+    if (!pass(PS_COPY, dst, dw, dh, cur, NULL, cw, ch, 1, !ok || (cw == dw && ch == dh) ? s_point : s_linear, 0, 0)) not_this(~0u);
 }

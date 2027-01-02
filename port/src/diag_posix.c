@@ -161,10 +161,18 @@ void cvs2_diag_build_line(void)
 void cvs2_diag_install_crash_filter(void) { extern void port_crash_reports(void); port_crash_reports(); }
 
 /* ---- the freeze report --------------------------------------------------------------------------- */
-static unsigned s_secs;
+static unsigned s_secs, s_still;
+void cvs2_diag_now(const char *why)
+{
+    extern void port_dump_threads(void);
+    extern int cvs2_overlay_active(void);
+    fprintf(stderr, "[THREADS] for %s: frame %u, the last one came %u s ago, menu %s\n", why, port_gpu_flips(), s_still, cvs2_overlay_active() ? "open" : "closed");
+    port_dump_threads();
+    fprintf(stderr, "[THREADS] end\n");
+}
 static void *watch(void *u)
 {
-    extern int cvs2_overlay_active(void), port_window_background(void);
+    extern int cvs2_overlay_active(void), cvs2_net_waiting(void), port_window_background(void);
     extern void port_dump_threads(void);
     extern void cvs2_overlay_log_video(const char *why);
     uint32_t last = 0;
@@ -174,12 +182,21 @@ static void *watch(void *u)
         uint32_t f = port_gpu_flips();
         sleep(1);
         if (f != last || !f || cvs2_overlay_active() || port_window_background()) {
+            /* The player opened the menu on a game that already stood still: later the menu itself keeps it still. */
+            if (still >= 3 && !said && f && f == last && cvs2_overlay_active() && !cvs2_net_waiting()) {
+                fprintf(stderr, "[FREEZE] no frame for %u s (frame %u), then the menu was opened\n", still, f);
+                port_dump_threads();
+                cvs2_diag_flush();
+                said = 1;
+                continue;
+            }
+            if (said && f == last && f) continue;                   /* still the same one */
             if (said) fprintf(stderr, "[FREEZE] frames move again after %u s\n", still);
             if (!last && f) cvs2_overlay_log_video("the game is up");
-            last = f; still = said = 0;
+            last = f; s_still = still = said = 0;
             continue;
         }
-        still++;
+        s_still = ++still;
         if (still == s_secs || still == s_secs + 20) {
             fprintf(stderr, "[FREEZE] no frame for %u s (frame %u)\n", still, f);
             port_dump_threads();

@@ -237,6 +237,8 @@ enum { TAB_GAME, TAB_VIDEO, TAB_CONTROLS, TAB_KEYS, TAB_ROOM, TAB_DIRECT, TAB_RE
 enum { TAB_GAME, TAB_VIDEO, TAB_CONTROLS, TAB_KEYS, NTABS, TAB_ROOM, TAB_DIRECT, TAB_REPLAYS };
 #endif
 static const char *const TABS[] = { "GAME", "VIDEO", "CONTROLS", "KEYS", "ROOM", "DIRECT", "REPLAYS" };
+extern void cvs2_report_make(void);           /* cvs2_report.c */
+extern int cvs2_report_state(void), cvs2_report_text(char *out, size_t n), cvs2_report_trouble(void);
 #define LAYOUT_ROWS 15                   /* the most lines a tab has; the buttons go under them */
 
 static const char *const SET_LABEL[SET_ITEMS] = {
@@ -311,8 +313,9 @@ static int tab_rows(int *out)
 #endif
                                 IT_EO, IT_RUMBLE, IT_BOT, IT_BOTLEVEL, IT_UNLOCK,
 #ifdef __ANDROID__
-                                IT_LAYOUT, IT_REPORT, IT_STORAGE,
+                                IT_LAYOUT, IT_STORAGE,
 #endif
+                                IT_REPORT,
                                 -1 };
     static const int video[] = { IT_SEC_SCREEN,
 #ifndef __ANDROID__
@@ -951,7 +954,14 @@ static void settings_hint(char *msg, size_t n)
     case IT_TOUCH: snprintf(msg, n, "The stick and buttons on the touch screen. Off: for a controller. Touch the screen and the MENU button comes up, then fades away."); return;
     case IT_TURN: snprintf(msg, n, "Auto: the game starts sideways, then turns with the device. Landscape: it always stays sideways."); return;
     case IT_LAYOUT: snprintf(msg, n, "%s%s to arrange the stick and buttons on the touch screen: move them, change their size, remove or add any. Landscape and portrait each keep their own.", who, ok); return;
-    case IT_REPORT: snprintf(msg, n, "%s%s to put the game's last logs in one file and pick where to send it. Player names, room addresses and private settings are left out. Nothing is sent until you choose.", who, ok); return;
+    case IT_REPORT:
+#ifdef __ANDROID__
+        snprintf(msg, n, "%s%s to put the game's last logs in one file and pick where to send it. Player names, room addresses and private settings are left out. Nothing is sent until you choose.", who, ok);
+#else
+        if (!cvs2_report_text(msg, n))
+            snprintf(msg, n, "%s%s to put the game's last logs in one file. Its folder opens, and the project's page to write on and drag the file into. Player names, room addresses and private settings are left out, and nothing is sent until you send it.", who, ok);
+#endif
+        return;
     case IT_BORDERDIR: snprintf(msg, n, "%s%s to open the borders folder in Android's Files app: put your own pictures there (png, jpg), then pick one at Border.", who, ok); return;
     case IT_RUMBLE: snprintf(msg, n, "Hits are felt more: both motors of the controller at the stronger level. The game's own Vibration option must be on."); return;
     case IT_BOT: snprintf(msg, n, "%s", net ? "The bot does not play in an online session."
@@ -1536,10 +1546,14 @@ static void settings_change(int i, int dir)
         if (dir == 0) { port_android_folder("borders"); s_folder = 1; }
     } else if (i == IT_LAYOUT) {
         if (dir == 0) port_touch_edit();
-    } else if (i == IT_REPORT) {
-        if (dir == 0) port_android_report();
     } else if (i == IT_STORAGE) {
         if (dir == 0) { if (!s_start_armed) s_start_armed = 1; else { port_storage_ask_move(); net_restart(0); } }
+#endif
+    } else if (i == IT_REPORT) {
+#ifdef __ANDROID__
+        if (dir == 0) port_android_report();
+#else
+        if (dir == 0) cvs2_report_make();
 #endif
     } else if (i == IT_TEXDEL) {
         if (dir == 0 && !s_tex_removing) { if (!s_start_armed) s_start_armed = 1; else { s_start_armed = 0; tex_remove(); } }
@@ -2072,6 +2086,21 @@ static void tex_tick(void)
     }
 }
 
+/* The run before this one crashed or hung: say once where its log can go. */
+static void trouble_tick(void)
+{
+    extern uint32_t cvs2_gpu_flips(void);
+    static int done;
+    if (done || s_active || s_note[0] || cvs2_gpu_flips() < 240) return;
+    done = 1;
+    if (!getenv("RECOMP_HEADLESS") && cvs2_report_trouble())
+#ifdef __ANDROID__
+        note("The game stopped last time. To send its log: MENU, GAME, Report a problem.");
+#else
+        note("The game stopped last time. To send its log: F1, GAME, Report a problem.");
+#endif
+}
+
 /* The pads are the game's only while its window (or the room's it is in) is in front: other programs use them too. */
 extern volatile int cvs2_pad_behind;
 static void front_tick(void)
@@ -2090,7 +2119,7 @@ static volatile int s_want_live;
 void cvs2_overlay_open_live(void) { s_want_live = 1; }          /* any thread: DIRECT, at the Xbox Live line (cvs2_live.c) */
 static void tick(void)
 {
-    front_tick(); pause_tick(); tex_tick(); note_tick();
+    front_tick(); pause_tick(); tex_tick(); trouble_tick(); note_tick();
     if (s_want_live && !s_active) { s_want_live = 0; s_tab = TAB_DIRECT; open_overlay(1); s_sel = IT_LIVE; draw(); }
     cvs2_prompt_poll();                             /* the pad in use, for the prompts (cvs2_prompt.c) */
     if (s_active) {
@@ -2102,8 +2131,8 @@ static void tick(void)
 #ifdef __ANDROID__
         folder_tick();
 #endif
-        if (s_active && cvs2_prompt_style() * 16 + cvs2_prompt_pad_style() * 2 + cvs2_prompt_model() != drawn_style) {   /* another device: redraw */
-            drawn_style = cvs2_prompt_style() * 16 + cvs2_prompt_pad_style() * 2 + cvs2_prompt_model();
+        if (s_active && (cvs2_prompt_style() * 16 + cvs2_prompt_pad_style() * 2 + cvs2_prompt_model()) * 4 + cvs2_report_state() != drawn_style) {   /* another device: redraw */
+            drawn_style = (cvs2_prompt_style() * 16 + cvs2_prompt_pad_style() * 2 + cvs2_prompt_model()) * 4 + cvs2_report_state();
             draw();
         }
         if (!s_active || !game || IsIconic(game))

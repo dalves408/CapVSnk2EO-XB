@@ -27,6 +27,9 @@ void cvs2_diag_where(const void *addr, char *out, size_t n);
 /* A fatal exception that nothing handled: the code, where, and the call stack, then the log is written out. */
 void cvs2_diag_install_crash_filter(void);
 
+/* Where every thread is right now, into the log: the player asked for a problem report (cvs2_report.c). */
+void cvs2_diag_now(const char *why);
+
 /* Push everything printed so far into the log before the process ends. */
 void cvs2_diag_flush(void);
 

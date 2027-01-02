@@ -90,9 +90,9 @@ static int quad_pipe(void)
     ct.blend_state.src_color_blendfactor = ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     ct.blend_state.dst_color_blendfactor = ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
     c.target_info.color_target_descriptions = &ct; c.target_info.num_color_targets = 1;
-    s_quad = SDL_CreateGPUGraphicsPipeline(g_port_gpu, &c);
+    s_quad = port_gpu_pipeline(&c, "window picture");
     ct.blend_state.enable_blend = false;
-    s_hole = SDL_CreateGPUGraphicsPipeline(g_port_gpu, &c);
+    s_hole = port_gpu_pipeline(&c, "window picture, no blend");
     sm.min_filter = sm.mag_filter = SDL_GPU_FILTER_LINEAR;
     sm.address_mode_u = sm.address_mode_v = sm.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     s_lin = SDL_CreateGPUSampler(g_port_gpu, &sm);
@@ -644,19 +644,21 @@ static void script_keys(void)
     SDL_PushEvent(&last); up = SDL_GetTicks() + 80;
 }
 
-/* CVS2_FINGERS=<file> (tests): "<finger 0-3> <control, as touch.c numbers them> <x> <y>" a line, the last two in halves of its size from its middle; control 900 opens the editor, whose own are 100 and up. */
+/* CVS2_FINGERS=<file> (tests): "<finger 0-3> <control, as touch.c numbers them> <x> <y>" a line, the last two in halves of its size from its middle; control 900 opens the editor, whose own are 100 and up; 901: the finger that is down, x and y in pixels from where it came down. */
 static void script_fingers(void)
 {
-    static const char *f = (const char *)1; static struct { int on; float x, y; } was[4]; FILE *h; int id, k, W, H, i, now[4] = { 0 }; float dx, dy;
+    static const char *f = (const char *)1; static struct { int on; float x, y, x0, y0; } was[4]; FILE *h; int id, k, W, H, i, now[4] = { 0 }; float dx, dy;
     if (f == (const char *)1) f = getenv("CVS2_FINGERS");
     if (!f || !(h = fopen(f, "r"))) return;
     SDL_GetWindowSizeInPixels(s_win, &W, &H);
     while (fscanf(h, "%d %d %f %f", &id, &k, &dx, &dy) == 4) {
         SDL_Event e; SDL_Rect r;
         if (k == 900) { if (!port_touch_editing()) port_touch_edit(); continue; }       /* the editor, which only Android's menu opens */
-        if (id < 0 || id > 3 || !port_touch_where(k, &r)) continue;
+        if (id < 0 || id > 3 || (k == 901 ? !was[id].on : !port_touch_where(k, &r))) continue;
         memset(&e, 0, sizeof e); e.tfinger.fingerID = (SDL_FingerID)(id + 1);
-        e.tfinger.x = ((float)r.x + (float)r.w * (0.5f + dx / 2)) / (float)W; e.tfinger.y = ((float)r.y + (float)r.h * (0.5f + dy / 2)) / (float)H;
+        if (k == 901) { e.tfinger.x = was[id].x0 + dx / (float)W; e.tfinger.y = was[id].y0 + dy / (float)H; }
+        else { e.tfinger.x = ((float)r.x + (float)r.w * (0.5f + dx / 2)) / (float)W; e.tfinger.y = ((float)r.y + (float)r.h * (0.5f + dy / 2)) / (float)H; }
+        if (!was[id].on) { was[id].x0 = e.tfinger.x; was[id].y0 = e.tfinger.y; }
         now[id] = 1;
         if (was[id].on && was[id].x == e.tfinger.x && was[id].y == e.tfinger.y) continue;
         e.type = was[id].on ? SDL_EVENT_FINGER_MOTION : SDL_EVENT_FINGER_DOWN; was[id].on = 1; was[id].x = e.tfinger.x; was[id].y = e.tfinger.y; SDL_PushEvent(&e);

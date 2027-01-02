@@ -20,11 +20,13 @@ int  port_gpu_open(SDL_Window *win);                       /* main thread */
 void port_gpu_install(void);
 uint32_t port_gpu_flips(void);
 SDL_GPUShader  *port_gpu_shader(const uint32_t *code, size_t size, int frag, int samplers, int uniforms);
+SDL_GPUGraphicsPipeline *port_gpu_pipeline(const SDL_GPUGraphicsPipelineCreateInfo *c, const char *name);     /* logs a failed or slow one by name */
 SDL_GPUTexture *port_gpu_texture(uint32_t w, uint32_t h, SDL_GPUTextureFormat f, SDL_GPUTextureUsageFlags use, uint32_t levels);
 SDL_GPUTexture *port_frame_take(uint32_t *w, uint32_t *h, int *fresh);
 typedef void (*PortUpload)(SDL_GPUTexture *t, uint32_t w, uint32_t h, uint32_t level, const void *px, uint32_t bytes);
 SDL_GPUTexture *port_pack_texture(const uint32_t *argb, uint32_t w, uint32_t h, PortUpload up);     /* pack.c: the hi-res picture for this one, or NULL */
 void port_pack_take_rescan(void);
+extern volatile unsigned port_sprite_filter_bad;      /* bit n: filter n does not work on this card */
 void port_sprite_filter(SDL_GPUCommandBuffer *cb, SDL_GPUTexture *layer, uint32_t w, uint32_t h, int steps, const float *box, SDL_GPUTexture *dst, uint32_t dw, uint32_t dh,
                         int filter, int smooth, int sharpen, SDL_GPUTexture *ds, SDL_GPUTextureFormat dsfmt, float z, float ox, float oy);
 void port_window_wake(void);                               /* any thread: a new frame, or something over it changed */

@@ -1660,7 +1660,7 @@ void cvs2_video_request(int scale, int hires, int sprite_filter, int smooth, int
 static void video_apply(void)
 {
     int scale = s_want_scale, hires = s_want_hires, i;
-    s_sf = s_want_sf; s_smooth = s_want_smooth; s_sharpen = s_want_sharpen;
+    s_sf = sprite_filter_bad >> s_want_sf & 1 ? 0 : s_want_sf; s_smooth = s_want_smooth; s_sharpen = s_want_sharpen;
     if (hires != s_hires) {                 /* every texture is looked up in the pack again */
         for (i = 0; i < MAX_TEX; i++) { DEFER_REL(s_tx[i].srv); DEFER_REL(s_tx[i].tex); s_tx[i].used = 0; }
         s_hires = hires;
@@ -1682,7 +1682,7 @@ static void gb_flip_impl(void)
     static unsigned long last;
     unsigned long now;
     if (!s_inited || s_failed) return;
-    s_frame++; s_tick++; st_flips++; frame_time();
+    s_frame++; s_tick++; st_flips++; frame_time(); { extern void cvs2_report_test_hang(uint32_t frame); cvs2_report_test_hang(s_frame); }
     s_frame_for_grave = s_frame;
     {   /* CVS2_SLOW_VIDEO=<ms> (tests): a slow graphics card, that long a frame for each step of the picture settings */
         static int slow = -1;

@@ -51,7 +51,7 @@ It can also be installed with [RecompLauncher](https://recomplauncher.com). Ever
 - **Tournament settings by themselves:** a match goes straight to the grooves and fighters, with the standard options and no handicap.
 - **Xbox Live through [Insignia](https://insignia.live)** on Windows, with voice chat, using your own console's files and account.
 
-Everyone in a match needs a version that plays with the others: 1.0 to 1.0.3 all do.
+Everyone in a match needs a version that plays with the others: 1.0 to 1.0.4 all do.
 
 <a id="a-sharper-picture"></a>
 <img src="resources/readme/h_picture.jpg" alt="A sharper picture" width="100%">

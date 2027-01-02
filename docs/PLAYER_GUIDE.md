@@ -79,7 +79,7 @@ stick for the special moves and ROLL above them. For the six buttons, pick AC-IS
 
 ## Playing online
 
-Everyone needs the same version. Windows, Linux and Android play each other. All online play uses rollback.
+Versions 1.0 to 1.0.4 can play each other; a room says so when a version does not fit. Windows, Linux and Android play each other. All online play uses rollback.
 
 **In a room** (F1 > ROOM). Type your name and the server's address, or search for servers, and join. Two play, the others wait in line and
 watch, and everyone can chat. Several rooms means several servers; anyone can run one, see the server guide.
@@ -101,5 +101,7 @@ Insignia account. One console can be signed in on one device at a time. On Xbox 
 - **"The game files are on an SD card that is not in this device":** put the card back and choose Try again, or set the game up again from
   your disc image. Your saves are not on the card.
 - **Nobody can join you directly:** the firewall or the router blocks UDP port 7100. Use a room.
-- **A room says your game is a different build:** update the game; everyone needs the same version.
-- After a crash, `data\problem.txt` says what happened. Send it with your report. It holds no passwords.
+- **A room says your game is a different build:** update the game. Versions 1.0 to 1.0.4 can play each other.
+- **Something went wrong:** F1 (MENU on Android) > GAME > **Report a problem**, best right after it happened, even while the game stands still.
+  It puts the last logs in one file, `data\reports\cvs2-report-....zip` (Android: also in Downloads), and opens the page to write on: drag the
+  file into it. Player names, room addresses and private settings are left out. Nothing is sent until you send it.

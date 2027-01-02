@@ -58,7 +58,7 @@ target_include_directories(game_code PRIVATE include ${SRC} ${CVS2_ROOT}/src/gen
 set(CVS2_SOURCES
     ${SRC}/cvs2_host.c ${SRC}/cvs2_bot.c ${SRC}/cvs2_bot_moves.c ${SRC}/cvs2_pictures.c ${SRC}/cvs2_frame.c ${SRC}/cvs2_netplay.c
     ${SRC}/cvs2_replay.c ${SRC}/cvs2_rules.c ${SRC}/cvs2_live.c ${SRC}/cvs2_account.c ${SRC}/cvs2_unlock.c ${SRC}/cvs2_settings.c ${SRC}/cvs2_overlay.c ${SRC}/cvs2_ui.c ${SRC}/cvs2_icons.c ${SRC}/cvs2_prompt.c
-    ${SRC}/cvs2_borders.c ${SRC}/cvs2_room.c ${SRC}/cvs2_panel.c ${SRC}/cvs2_find.c ${SRC}/cvs2_phone.c ${SRC}/cvs2_art.c
+    ${SRC}/cvs2_borders.c ${SRC}/cvs2_room.c ${SRC}/cvs2_panel.c ${SRC}/cvs2_find.c ${SRC}/cvs2_phone.c ${SRC}/cvs2_art.c ${SRC}/cvs2_report.c ${SRC}/cvs2_file_lock.c
     src/main_posix.c src/win_extra.c src/render_null.c src/render_gpu.c src/sprite_filter_gpu.c src/pack.c src/window.c src/stubs.c
     src/gdi.c src/user.c src/wide.c src/proc.c src/share.c src/picture.c src/firstrun_posix.c src/storage.c src/texture_job_posix.c src/diag_posix.c src/touch.c)
 option(CVS2_BOT_ONLY "A room's bot: no window, sound or pads, and no SDL library" OFF)
@@ -74,6 +74,12 @@ if(ANDROID)
     list(APPEND CVS2_SOURCES src/android.c src/layer_android.c src/regs_android.c)
     set_source_files_properties(${GEN} PROPERTIES COMPILE_DEFINITIONS RECOMP_REGS_READY)
 endif()
+# The music library's lock is, here, the processor itself (win32_compat.c, s_high): two locks for the one thing let each other down.
+set_property(SOURCE ${GEN} APPEND PROPERTY COMPILE_DEFINITIONS cvs2_adx_lock=xbox_HighEnter cvs2_adx_unlock=xbox_HighLeave)
+# The library's file calls, each with the processor to itself (src/cvs2_file_lock.c).
+set_property(SOURCE ${CVS2_ROOT}/src/gen/usa/recomp_0058.c APPEND PROPERTY COMPILE_DEFINITIONS
+    sub_002140E0=sub_002140E0_body sub_00213720=sub_00213720_body sub_00214160=sub_00214160_body sub_00213860=sub_00213860_body
+    sub_00213920=sub_00213920_body sub_00213DF0=sub_00213DF0_body sub_00213BC0=sub_00213BC0_body)
 
 include(${CVS2_ROOT}/cmake/texture_payload.cmake)
 # The 7z reader for the hi-res texture pack (public domain).

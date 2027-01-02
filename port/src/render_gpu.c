@@ -139,6 +139,28 @@ SDL_GPUShader *port_gpu_shader(const uint32_t *code, size_t size, int frag, int 
     return s;
 }
 
+/* Every pipeline is made here. The log says which shader, how long and why when the driver refuses one, and when one is slow (on a phone that
+ * is a hitch, as the drawing waits). CVS2_PIPE_TEST=<start of the name>,<ms>[,fail] plays such a driver. */
+SDL_GPUGraphicsPipeline *port_gpu_pipeline(const SDL_GPUGraphicsPipelineCreateInfo *c, const char *name)
+{
+    static const char *test; static int looked, slow;
+    uint64_t t = SDL_GetTicks();
+    SDL_GPUGraphicsPipeline *p;
+    size_t n;
+    int fail = 0;
+    if (!looked) { looked = 1; test = getenv("CVS2_PIPE_TEST"); }
+    if (test && (n = strcspn(test, ",")) > 0 && !strncmp(test, name, n)) {
+        if (test[n]) SDL_Delay((Uint32)SDL_clamp(atoi(test + n + 1), 0, 20000));
+        fail = strstr(test + n, ",fail") != NULL;
+    }
+    if (fail) { SDL_SetError("made to fail by CVS2_PIPE_TEST"); p = NULL; }
+    else p = SDL_CreateGPUGraphicsPipeline(g_port_gpu, c);
+    t = SDL_GetTicks() - t;
+    if (!p) fprintf(stderr, "[GPU] pipeline failed: %s, after %u ms: %s\n", name, (unsigned)t, SDL_GetError());
+    else if (t >= 100 && slow < 40) { slow++; fprintf(stderr, "[GPU] pipeline slow: %s, %u ms\n", name, (unsigned)t); }
+    return p;
+}
+
 SDL_GPUTexture *port_gpu_texture(uint32_t w, uint32_t h, SDL_GPUTextureFormat f, SDL_GPUTextureUsageFlags use, uint32_t levels)
 {
     SDL_GPUTextureCreateInfo c;
@@ -334,6 +356,7 @@ static SDL_GPUStencilOp sop(uint32_t o)
 static SDL_GPUGraphicsPipeline *get_pipe(const Nv2aRenderState *r, int have_ds, int layer, int kind)
 {
     uint32_t k[13];
+    char name[96];
     int i, be = r->blend_enable != 0, de = have_ds && r->depth_test_enable, se = have_ds && r->stencil_enable;
     SDL_GPUGraphicsPipelineCreateInfo c;
     SDL_GPUVertexBufferDescription vb;
@@ -380,7 +403,8 @@ static SDL_GPUGraphicsPipeline *get_pipe(const Nv2aRenderState *r, int have_ds, 
                                       | ((k[1] & 4) ? SDL_GPU_COLORCOMPONENT_B : 0) | ((k[1] & 8) ? SDL_GPU_COLORCOMPONENT_A : 0));
     c.target_info.color_target_descriptions = &ct; c.target_info.num_color_targets = 1;
     memcpy(s_pipe[s_npipe].key, k, sizeof k);
-    if (!(s_pipe[s_npipe].p = SDL_CreateGPUGraphicsPipeline(g_port_gpu, &c))) fprintf(stderr, "[GPU] pipeline: %s\n", SDL_GetError());
+    snprintf(name, sizeof name, "game shader %d (texture %d, alpha test %d), blend %d, depth %d, stencil %d, number %d", kind, kind >> 2, kind & 3, be, de, se, s_npipe);
+    s_pipe[s_npipe].p = port_gpu_pipeline(&c, name);                                /* a failed one is kept as none, and not asked for again */
     return s_pipe[s_npipe++].p;
 }
 
@@ -408,8 +432,7 @@ static SDL_GPUGraphicsPipeline *zs_pipe(uint32_t what)
     ct.format = FMT; ct.blend_state.enable_color_write_mask = true;                 /* and none is on */
     c.target_info.color_target_descriptions = &ct; c.target_info.num_color_targets = 1;
     c.target_info.has_depth_stencil_target = true; c.target_info.depth_stencil_format = s_dsfmt;
-    if (!(p[what] = SDL_CreateGPUGraphicsPipeline(g_port_gpu, &c))) fprintf(stderr, "[GPU] pipeline: %s\n", SDL_GetError());
-    return p[what];
+    return p[what] = port_gpu_pipeline(&c, what == 1 ? "clear depth" : what == 2 ? "clear stencil" : "clear depth and stencil");
 }
 
 static SDL_GPUSampler *get_sampler(uint32_t filter, uint32_t au, uint32_t av)
@@ -1226,11 +1249,12 @@ static void g_flip(void)
     float want = s_scale;
     if (!s_ready) return;
     s_frame++; s_tick++;
+    { extern void cvs2_report_test_hang(uint32_t frame); cvs2_report_test_hang(s_frame); }
     if (s_dh > 0) { fprintf(stderr, "[DH] %u %u %016llX %016llX %016llX %016llX\n", s_frame, s_dh_n, (unsigned long long)s_dh_v, (unsigned long long)s_dh_t[0], (unsigned long long)s_dh_t[1], (unsigned long long)s_dh_t[2]); s_dh_v = 0; memset(s_dh_t, 0, sizeof s_dh_t); s_dh_n = 0; }
     { uint64_t a = SDL_GetTicksNS(), b; rb_turn(); b = SDL_GetTicksNS(); ft_w[0] += b - a;
     sf_flush();
     play(1); ft_w[1] += SDL_GetTicksNS() - b; }
-    s_sf = s_want_sf; s_smooth = s_want_smooth; s_sharpen = s_want_sharpen;
+    s_sf = port_sprite_filter_bad >> s_want_sf & 1 ? 0 : s_want_sf; s_smooth = s_want_smooth; s_sharpen = s_want_sharpen;
     if (s_hires != s_want_hires) {                  /* every texture is looked up in the pack again */
         s_hires = s_want_hires;
         for (i = 0; i < MAX_TEX; i++) { tex_drop(&s_tx[i]); memset(&s_tx[i], 0, sizeof s_tx[i]); }

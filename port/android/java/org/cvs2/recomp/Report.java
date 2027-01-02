@@ -3,10 +3,14 @@ package org.cvs2.recomp;
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.LabeledIntent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
@@ -34,10 +38,11 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /* "Report a problem" in the menu: the last logs, the settings and what device this is, in one zip without names, addresses
- * and room keys (ReportText), handed to Android's share screen. It goes nowhere by itself: the player picks the app, and
- * sees the file there first. As a provider this class only lets the picked app read that one file. */
+ * and room keys (ReportText), in Downloads and on Android's share screen, with the project's page for a new issue beside the
+ * apps. It goes nowhere by itself: the player picks where, and sees the file there first. As a provider this class only lets the picked app read that one file. */
 public class Report extends ContentProvider {
     private static final String AT = "org.cvs2.recomp.report";
+    private static final String NEW_ISSUE = "https://github.com/dalves408/CapVSnk2EO-XB/issues/new";
     private static final int LOGS = 10;
     private static final long MOST = 24L << 20;             /* of text, which packs to about a tenth */
     static Context sIn;                                     /* the window's process, or a room's game */
@@ -162,20 +167,37 @@ public class Report extends ContentProvider {
             .putExtra(Intent.EXTRA_TEXT, "What happened, and what were you doing just before?\n\n")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         i.setClipData(ClipData.newRawUri(zip.getName(), u));
-        if (!c.getPackageManager().queryIntentActivities(i, 0).isEmpty())
-            c.startActivity(Intent.createChooser(i, "Send the problem report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        else {                                              /* a TV box, say: nothing to share with */
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, zip.getName());
-            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-            Uri to = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (to == null) throw new IOException("no place to save it");
-            try (InputStream in = new FileInputStream(zip); OutputStream o = c.getContentResolver().openOutputStream(to)) {
-                byte[] b = new byte[65536];
-                for (int k; (k = in.read(b)) > 0; ) o.write(b, 0, k);
-            }
-            say(c, "Saved in Downloads: " + zip.getName());
+        boolean kept = false;
+        try { keep(c, zip); kept = true; } catch (Exception e) { android.util.Log.w("cvs2", "report: no copy in Downloads", e); }
+        Intent page = new Intent(Intent.ACTION_VIEW, Uri.parse(NEW_ISSUE + "?body=" + Uri.encode(
+            "**What happened?**\n\n\n**What were you doing just before?** (the mode, the fighters, offline or online)\n\n\n"
+            + "**The report:** add the file `" + zip.getName() + "` from your Downloads here.\n\nVersion " + version(c) + ", Android " + Build.VERSION.RELEASE
+            + ", " + Build.MANUFACTURER + " " + Build.MODEL + "\n"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ResolveInfo web = c.getPackageManager().resolveActivity(page, PackageManager.MATCH_DEFAULT_ONLY);
+        boolean apps = !c.getPackageManager().queryIntentActivities(i, 0).isEmpty();
+        if (kept) say(c, "Saved in Downloads: " + zip.getName());
+        if (apps) {
+            Intent pick = Intent.createChooser(i, "Send the problem report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (kept && web != null && web.activityInfo != null)        /* the browser with the page for a new issue, beside the apps that take the file */
+                pick.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] { new LabeledIntent(
+                    page.setComponent(new ComponentName(web.activityInfo.packageName, web.activityInfo.name)), web.activityInfo.packageName, "Report on GitHub", 0) });
+            c.startActivity(pick);
+        } else if (!kept) throw new IOException("no place to save it");
+    }
+    private static String version(Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+    /* A copy in Downloads, where a browser's file picker finds it. */
+    private static void keep(Context c, File zip) throws IOException {
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, zip.getName());
+        v.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        Uri to = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        if (to == null) throw new IOException("no place to save it");
+        try (InputStream in = new FileInputStream(zip); OutputStream o = c.getContentResolver().openOutputStream(to)) {
+            byte[] b = new byte[65536];
+            for (int k; (k = in.read(b)) > 0; ) o.write(b, 0, k);
         }
     }
 

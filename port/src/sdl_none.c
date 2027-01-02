@@ -17,6 +17,7 @@ uint64_t SDL_GetTicksNS(void)
     return n - first;
 }
 uint64_t SDL_GetTicks(void) { return SDL_GetTicksNS() / 1000000u; }
+_Bool SDL_OpenURL(const char *u) { (void)u; return 0; }
 void SDL_DelayNS(uint64_t ns)
 {
     struct timespec t = { (time_t)(ns / 1000000000u), (long)(ns % 1000000000u) };

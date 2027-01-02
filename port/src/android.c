@@ -254,6 +254,7 @@ void port_android_report(void)
     int mine;
     JNIEnv *e;
     fprintf(stderr, "[REPORT] the player asked for a problem report\n");
+    { extern void cvs2_diag_now(const char *why); cvs2_diag_now("a problem report"); }
     cvs2_diag_flush();
     if (!(e = env_get(&mine))) return;
     (*e)->CallStaticVoidMethod(e, s_rep, (*e)->GetStaticMethodID(e, s_rep, "send", "()V"));

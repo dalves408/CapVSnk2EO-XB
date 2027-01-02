@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.4
+
+- Survival, and any other mode: the game could stand still for good on the screen between two fights (Linux and Android). Fixed.
+- "Edit touch controls": the controls no longer creep up and left while you move one.
+- "Report a problem" (settings menu, GAME) is on Windows and Linux too. It puts the logs in one file and opens the page to send it on. On Android the file is also in Downloads, with "Report on GitHub" among the apps. Names, room addresses and private settings are left out, and nothing is sent by itself.
+- After a crash or a freeze, the next start says where its log can be sent from, and a report made while the game stands still shows where it hangs.
+- When a graphics driver refuses a sprite filter, the fighters are drawn as with the filter off. Before, they were missing.
+- Linux and Android: when the graphics driver refuses a shader or is slow with one, the log says which, how long it took and why.
+- Players with 1.0 to 1.0.4 can play each other.
+
 ## 1.0.3
 
 - Every button can be set by itself: RB and RT, LB and LT, Back and the stick clicks too. Before, RB and RT always did the same, and LB and LT.

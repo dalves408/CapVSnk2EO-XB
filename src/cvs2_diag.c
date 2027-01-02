@@ -33,7 +33,7 @@
 #include "cvs2_diag.h"
 
 extern uint32_t cvs2_gpu_flips(void);
-extern int cvs2_overlay_active(void);
+extern int cvs2_overlay_active(void), cvs2_net_waiting(void);
 extern void xbox_rt_dump(void);
 extern void cvs2_overlay_video_line(char *out, size_t n);
 extern void cvs2_overlay_log_video(const char *why);
@@ -562,8 +562,16 @@ static void freeze_report(unsigned secs, uint32_t frames, int verbose)
     cvs2_diag_flush();
 }
 
-static unsigned s_freeze_secs;
+static unsigned s_freeze_secs, s_still;
 static int s_verbose;
+
+void cvs2_diag_now(const char *why)
+{
+    putf("[THREADS] for %s: frame %u, the last one came %u s ago, menu %s\n", why, cvs2_gpu_flips(), s_still, cvs2_overlay_active() ? "open" : "closed");
+    guest_state(0);
+    dump_threads();
+    put("[THREADS] end\n");
+}
 
 /* ---- [PERF] -------------------------------------------------------------------------------------------------------
  * Every 10 s: the frame rate, how much of the PC the game uses and how busy the whole PC is, the load on the core the
@@ -742,12 +750,21 @@ static DWORD WINAPI watch_thread(LPVOID p)
         if (now != last || now == 0 || cvs2_overlay_active() || cvs2_net_frame_seen() != ran || cvs2_net_turns() != turns) {
             ran = cvs2_net_frame_seen();
             turns = cvs2_net_turns();
+            /* The player opened the menu on a game that already stood still: later the menu itself keeps it still. */
+            if (still >= 3 && !reports && now == last && now && cvs2_overlay_active() && !cvs2_net_waiting() && total < 6) {
+                freeze_report(still, now, 0);
+                putf("[FREEZE] the menu was opened then\n");
+                problem_note("freeze: the menu was opened on a game that stood still");
+                total++; reports = 1;
+                continue;
+            }
+            if (reports && now == last && cvs2_overlay_active()) continue;      /* still the same one */
             if (reports && now != last)
                 putf("[FREEZE] frames are moving again after %u s\n", still);
-            last = now; still = 0; reports = 0;
+            last = now; s_still = still = 0; reports = 0;
             continue;
         }
-        still++;
+        s_still = ++still;
         if (s_verbose) {                            /* developer builds: RECOMP_STALL_DUMP, every N seconds */
             if (still % s_freeze_secs == 0) freeze_report(still, now, 1);
         } else if ((still == s_freeze_secs || still == s_freeze_secs + 20) && total < 6) {

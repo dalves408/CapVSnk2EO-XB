@@ -69,12 +69,18 @@ foreach(R ${CVS2_REGIONS})
     endif()
     file(GLOB GEN_SRC CONFIGURE_DEPENDS "${GEN}/*.c")
     set(T cvs2_${R})
-    add_executable(${T} WIN32 src/cvs2.rc src/main.c src/recomp_manual.c src/gpu_backend.c src/sprite_filter.c src/cvs2_diag.c src/cvs2_probe.c
+    add_executable(${T} WIN32 src/cvs2.rc src/main.c src/recomp_manual.c src/gpu_backend.c src/sprite_filter.c src/cvs2_diag.c src/cvs2_report.c src/cvs2_probe.c
         src/cvs2_host.c src/cvs2_firstrun.c src/cvs2_bot.c src/cvs2_bot_moves.c src/cvs2_pictures.c src/cvs2_frame.c src/cvs2_netplay.c src/cvs2_replay.c src/cvs2_rules.c src/cvs2_unlock.c src/cvs2_live.c src/cvs2_account.c
         src/cvs2_settings.c src/cvs2_overlay.c src/cvs2_ui.c src/cvs2_icons.c src/cvs2_prompt.c src/cvs2_borders.c src/cvs2_room.c src/cvs2_panel.c src/cvs2_find.c src/cvs2_phone.c src/cvs2_firewall.c src/cvs2_art.c installer/texture_job.c ${PHONE_CHAT_H} ${GEN_SRC})
     add_dependencies(${T} core_math_objs cvs2_phone_page cvs2_sync)
     target_include_directories(${T} PRIVATE src installer ${CMAKE_CURRENT_BINARY_DIR}/generated ${GEN} ${XBOXRECOMP_DIR}/templates/runtime ${XBOXRECOMP_DIR}/include ${XBOXRECOMP_DIR}/src)
     set_property(SOURCE ${GEN_SRC} APPEND PROPERTY COMPILE_OPTIONS /FI${CMAKE_CURRENT_SOURCE_DIR}/src/cvs2_math.h)
+    if(R STREQUAL "usa")                          # the music library's file calls hold its lock (src/cvs2_file_lock.c); the addresses are this region's
+        target_sources(${T} PRIVATE src/cvs2_file_lock.c)
+        set_property(SOURCE src/cvs2_file_lock.c APPEND PROPERTY COMPILE_DEFINITIONS xbox_HighEnter=cvs2_adx_lock xbox_HighLeave=cvs2_adx_unlock)
+        set_property(SOURCE ${GEN}/recomp_0058.c APPEND PROPERTY COMPILE_DEFINITIONS
+            sub_002140E0=sub_002140E0_body sub_00213720=sub_00213720_body sub_00214160=sub_00214160_body sub_00213860=sub_00213860_body sub_00213920=sub_00213920_body sub_00213DF0=sub_00213DF0_body sub_00213BC0=sub_00213BC0_body)
+    endif()
     target_compile_options(${T} PRIVATE /bigobj /MP)
     target_link_options(${T} PRIVATE /LARGEADDRESSAWARE /PDBALTPATH:%_PDB%)      # no folder of the build PC in the program
     target_link_libraries(${T} PRIVATE xboxrecomp ${CORE_MATH_OBJS} d3d11 d3dcompiler windowscodecs ole32 uuid shell32

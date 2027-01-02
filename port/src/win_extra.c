@@ -434,3 +434,24 @@ int port_ioctlsocket(int s, long cmd, u_long *v)
 
 /* ---- a picture file as B8G8R8A8, straight alpha (cvs2_borders.c): PNG and BMP ---- */
 #include <SDL3/SDL.h>
+
+#ifndef __ANDROID__
+#include <sys/wait.h>
+/* A problem report is made (src/cvs2_report.c): its folder, then the page to write on, in the desktop's own programs. */
+void port_report_show(const char *zip, const char *url)
+{
+    char p[1200], full[4096], *s;
+    pid_t pid;
+    port_path(zip, p, sizeof p);
+    if (!realpath(p, full)) return;
+    if ((s = strrchr(full, '/')) != NULL) *s = 0;
+    /* Not SDL_OpenURL for the folder: it asks the desktop's portal first, which takes no file:// and says nothing. */
+    if (!(pid = fork())) {
+        if (!(pid = fork())) { char *a[] = { "xdg-open", full, NULL }; setsid(); execvp(a[0], a); }
+        _exit(pid < 0);
+    }
+    if (pid > 0) waitpid(pid, NULL, 0);
+    usleep(700000);
+    if (!SDL_OpenURL(url)) fprintf(stderr, "[REPORT] no browser opened\n");
+}
+#endif
